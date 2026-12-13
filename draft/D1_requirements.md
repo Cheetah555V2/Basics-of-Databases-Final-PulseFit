@@ -35,10 +35,11 @@ PulseFit is a gym chain in Dubai with 8 locations. Members hold memberships (mon
 1. A membership works at all 8 locations. Prices are in AED; times are reported in Asia/Dubai.
 2. Monthly and yearly memberships include unlimited classes. A booking uses one of these first, and a class pack only if there is none.
 3. A class pack is valid for 90 days. It opens the door while it has classes left, or on the day of a booked class.
-4. A member can book only before the class starts. A booking takes one class from a pack.
+4. A member can book only before the class starts, with a membership that is valid on the class date. A booking takes one class from a pack.
 5. A member can cancel only before the class starts, and the class returns to their pack. A no-show does not get it back.
 6. The trainer marks attendance. A booking still unmarked after the class ends becomes a no-show.
-7. Waiting lists and payment processing are out of scope.
+7. A member has at most one active card. A lost card is blocked before a new one is issued.
+8. Waiting lists and payment processing are out of scope.
 
 ## 4. The 8 questions the database must answer
 
@@ -103,7 +104,7 @@ PulseFit is a gym chain in Dubai with 8 locations. Members hold memberships (mon
 | Requirement | Design consequence |
 |---|---|
 | Never overbook, never below zero | Book in one transaction that locks or conditionally updates the class and the pack, backed by constraints |
-| 11 million check-ins a year | Index by time and location; consider monthly partitions |
+| 11 million check-ins a year | Index by time, and by card and time; consider monthly partitions; a nightly summary by location and hour |
 | Weekly analytics up to 24 hours old | A summary refreshed nightly is enough; real-time analytics is not needed |
 | Readers send swipes again | A unique reader event ID |
 | About 1 read and under 1 write per second on average | Start with PostgreSQL alone and compare other options in the ADR |
