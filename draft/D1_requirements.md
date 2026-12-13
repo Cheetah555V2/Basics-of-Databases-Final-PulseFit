@@ -1,0 +1,109 @@
+# D1. PulseFit requirements
+
+PulseFit is a gym chain in Dubai with 8 locations. Members hold memberships (monthly, yearly or class pack), trainers run classes with limited capacity, and members check in at the door with a card.
+
+**(A)** marks our assumption. The brief gives the 8 locations, the three membership types and 30,000 door check-ins per day.
+
+## 1. Users and what they do
+
+| User | What they do |
+|---|---|
+| Member | Buys or renews a membership, books and cancels classes, checks in, views attendance |
+| Trainer | Sees their schedule and class roster, marks attendance |
+| Front desk | Registers members, sells memberships, issues and blocks cards |
+| Location manager | Schedules classes, sets capacity, reviews fill rate, no-shows and peak hours |
+| Head office | Sets plans and prices, reviews churn, class popularity and weekly check-in analytics |
+| Door reader (system) | Checks whether a card may enter and records every swipe |
+
+## 2. Data we must store
+
+| Data | Main contents |
+|---|---|
+| Location | Name, address |
+| Member | Name, phone, email, join date |
+| Card | Card number, member, active or blocked |
+| Membership plan | Type (monthly, yearly, class pack), price, duration, number of classes |
+| Membership | Member, plan, price paid, start date, end date, classes left (packs only) |
+| Trainer | Name, contact details |
+| Class type | Name, for example yoga or spin |
+| Class session | Location, class type, trainer, start, end, capacity |
+| Booking | Session, member, membership used, status (booked, cancelled, attended, no-show), time of each change |
+| Check-in | Card, location, time, result (allowed or denied), reader event ID |
+
+## 3. Business rules (A)
+
+1. A membership works at all 8 locations. Prices are in AED; times are reported in Asia/Dubai.
+2. Monthly and yearly memberships include unlimited classes. A booking uses one of these first, and a class pack only if there is none.
+3. A class pack is valid for 90 days. It opens the door while it has classes left, or on the day of a booked class.
+4. A member can book only before the class starts. A booking takes one class from a pack.
+5. A member can cancel only before the class starts, and the class returns to their pack. A no-show does not get it back.
+6. The trainer marks attendance. A booking still unmarked after the class ends becomes a no-show.
+7. Waiting lists and payment processing are out of scope.
+
+## 4. The 8 questions the database must answer
+
+| # | Question | How we define it (A) |
+|---|---|---|
+| Q1 | Which of today's classes have free places? | Today's classes not yet started, where capacity minus active bookings is above zero |
+| Q2 | What did a member attend in the last 30 days? | Classes attended, with gym visits (allowed check-ins) listed separately |
+| Q3 | What is the class fill rate per trainer? | Non-cancelled bookings divided by capacity, over past classes |
+| Q4 | Whose membership expires in 7 days? | End date from today to 7 days ahead, with no follow-on membership already bought |
+| Q5 | What are the peak check-in hours per location? | Allowed check-ins grouped by location and hour of day |
+| Q6 | What is churn per month? | Members whose membership ended in the month (by date, or a pack used up) and who started no new one within 30 days. Recent months are provisional |
+| Q7 | What is the most popular class type per location? | The type with the most non-cancelled bookings |
+| Q8 | How many no-shows does each member have? | Number of bookings with status no-show |
+
+**Critical write:** the last place in a class goes to exactly one member, and a class pack never goes below zero, even when many members book at the same moment.
+
+## 5. Non-functional needs
+
+### 5.1 Volume
+
+| Item | Number | Working |
+|---|---|---|
+| Check-ins | 30,000 rows/day, about 11 million/year | Given, counted as entries (A); 3,750 per location per day |
+| Members with a valid membership (A) | About 100,000 | 75% visit in a given week, about 2.8 times each, giving 210,000 check-ins a week |
+| Class sessions (A, worst case) | 240 per day | 8 locations × 30 classes |
+| Class places (A, worst case) | 7,200 per day | 240 sessions × 30 places |
+| Bookings (A, worst case) | 7,200 per day, about 2.6 million/year, plus cancelled ones | Every place filled |
+| Storage (A) | About 1 GB of check-ins per year, before indexes | 11 million rows × about 100 bytes |
+
+### 5.2 Load and response time (A)
+
+| Operation | Peak target | Response time (95%) | Working |
+|---|---|---|---|
+| Check-in writes | 10 per second | Under 300 ms, including the door decision | A busiest hour with 25% of the day is about 2 per second; we allow 5 times that |
+| Booking writes | 50 per second | Under 500 ms | Chosen burst target for popular classes opening; the daily average is 0.08 per second |
+| Reads | 50 per second | Under 500 ms | 60,000 app views (20% of members, 3 each) plus 30,000 door lookups average about 1 per second |
+| Weekly analytics | A few users | Under 10 seconds | Used by management, not at the door |
+
+### 5.3 Freshness, availability and access (A)
+
+| Need | Target |
+|---|---|
+| Booking a place, pack balance, door decision | Immediate: read from the main database at the moment of the write or swipe |
+| List of today's free places | At most 5 seconds old; the booking itself checks again |
+| Expiry and churn reports | At most 1 day old |
+| Weekly check-in analytics | Refreshed every night, so at most 24 hours old |
+| Availability | 99.9% while gyms are open. If the database is unreachable, staff admit members by hand and readers send stored swipes later |
+| History | Raw check-ins kept for 2 years, weekly totals and memberships kept longer |
+| Privacy | Contact details only for front desk and managers; trainers see roster names; analytics uses no names |
+
+## 6. What must never happen
+
+1. A class has more active bookings than its capacity.
+2. A class pack goes below zero.
+3. A member holds two active bookings for the same class.
+4. A trainer is scheduled for two classes at the same time.
+5. The door automatically admits an expired membership or a blocked card.
+6. A recorded swipe is lost, or counted twice when a reader sends it again.
+
+## 7. What this means for the design
+
+| Requirement | Design consequence |
+|---|---|
+| Never overbook, never below zero | Book in one transaction that locks or conditionally updates the class and the pack, backed by constraints |
+| 11 million check-ins a year | Index by time and location; consider monthly partitions |
+| Weekly analytics up to 24 hours old | A summary refreshed nightly is enough; real-time analytics is not needed |
+| Readers send swipes again | A unique reader event ID |
+| About 1 read and under 1 write per second on average | Start with PostgreSQL alone and compare other options in the ADR |
