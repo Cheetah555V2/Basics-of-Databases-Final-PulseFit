@@ -87,8 +87,8 @@ PulseFit is a gym chain in Dubai with 8 locations. Members hold memberships (mon
 | Expiry and churn reports | At most 1 day old |
 | Weekly check-in analytics | Refreshed every night, so at most 24 hours old |
 | Availability | 99.9% while gyms are open. If the database is unreachable, staff admit members by hand and readers send stored swipes later |
-| History | Raw check-ins kept for 2 years, weekly totals and memberships kept longer |
-| Privacy | Contact details only for front desk and managers; trainers see roster names; analytics uses no names |
+| History | Raw check-ins kept for 2 years in PostgreSQL; nightly Parquet files and memberships kept longer |
+| Privacy | Contact details only for front desk and managers; trainers see roster names; analytics files hold no names or card numbers |
 
 ## 6. What must never happen
 
@@ -104,7 +104,7 @@ PulseFit is a gym chain in Dubai with 8 locations. Members hold memberships (mon
 | Requirement | Design consequence |
 |---|---|
 | Never overbook, never below zero | Book in one transaction that locks or conditionally updates the class and the pack, backed by constraints |
-| 11 million check-ins a year | Index by time, and by card and time; consider monthly partitions; a nightly summary by location and hour |
-| Weekly analytics up to 24 hours old | A summary refreshed nightly is enough; real-time analytics is not needed |
+| 11 million check-ins a year | Index by time, and by card and time; consider monthly partitions; a nightly export to Parquet files |
+| Weekly analytics up to 24 hours old | DuckDB on the nightly Parquet files is enough; real-time analytics is not needed |
 | Readers send swipes again | A unique reader event ID |
-| About 1 read and under 1 write per second on average | Start with PostgreSQL alone and compare other options in the ADR |
+| About 1 read and under 1 write per second on average | PostgreSQL for all live data, DuckDB only for check-in analytics; compare the options in the ADR |

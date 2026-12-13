@@ -19,7 +19,7 @@ Project pulsefit {
   - membership.classes_left, so a CHECK can stop a pack going below zero.
   Both must change in the same transaction as the booking.
 
-  Not expressible in DBML, to add in schema.sql:
+  Not expressible in DBML, added by hand in schema.sql:
   - One active card per member (partial unique index).
   - No overlapping classes for a trainer (EXCLUDE constraint).
   - classes_left is set only for class packs and never exceeds class_count (trigger).
@@ -155,7 +155,7 @@ Table pulsefit.check_in {
   reader_event_id uuid [not null, unique, note: 'Stops a resent swipe being stored twice']
 
   indexes {
-    swiped_at [note: 'Nightly summary reads one day']
+    swiped_at [note: 'Nightly Parquet export reads one day']
     (card_id, swiped_at) [note: 'A member gym visits: Q2']
   }
 }
