@@ -155,3 +155,75 @@ ALTER TABLE "pulsefit"."booking" ADD FOREIGN KEY ("membership_id", "member_id") 
 ALTER TABLE "pulsefit"."check_in" ADD FOREIGN KEY ("card_id") REFERENCES "pulsefit"."card" ("card_id") DEFERRABLE INITIALLY IMMEDIATE;
 
 ALTER TABLE "pulsefit"."check_in" ADD FOREIGN KEY ("location_id") REFERENCES "pulsefit"."location" ("location_id") DEFERRABLE INITIALLY IMMEDIATE;
+
+-- =====================================================================
+-- HAND-WRITTEN RULES: DBML cannot express these.
+-- A new export from dbdiagram will not contain them, so copy this section.
+-- =====================================================================
+
+-- A trainer never has two overlapping classes.
+-- A class ending at 11:00 and one starting at 11:00 do not overlap.
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+
+ALTER TABLE "pulsefit"."class_session"
+  ADD CONSTRAINT "session_trainer_no_overlap"
+  EXCLUDE USING gist ("trainer_id" WITH =, tstzrange("starts_at", "ends_at") WITH &&);
+
+-- A member has at most one active card.
+CREATE UNIQUE INDEX "card_one_active_per_member"
+  ON "pulsefit"."card" ("member_id")
+  WHERE "status" = 'active';
+
+-- classes_left is set for class packs, and only for them,
+-- and is never more than the plan's class_count.
+CREATE FUNCTION "pulsefit"."check_classes_left"() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_plan_type text;
+  v_class_count int;
+BEGIN
+  -- FOR SHARE stops the plan changing while this row is written.
+  SELECT plan_type, class_count INTO v_plan_type, v_class_count
+    FROM pulsefit.membership_plan
+   WHERE plan_id = NEW.plan_id
+     FOR SHARE;
+
+  IF (v_plan_type = 'class_pack') <> (NEW.classes_left IS NOT NULL) THEN
+    RAISE EXCEPTION 'classes_left must be set for class packs only (plan_id %)', NEW.plan_id
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'membership_classes_left_only_for_packs';
+  END IF;
+
+  IF NEW.classes_left > v_class_count THEN
+    RAISE EXCEPTION 'classes_left % is more than the % classes of plan_id %', NEW.classes_left, v_class_count, NEW.plan_id
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'membership_classes_left_within_plan';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER "membership_classes_left_only_for_packs"
+  BEFORE INSERT OR UPDATE OF "plan_id", "classes_left" ON "pulsefit"."membership"
+  FOR EACH ROW EXECUTE FUNCTION "pulsefit"."check_classes_left"();
+
+-- The same rules from the other side: a sold plan keeps its type, and its
+-- class_count cannot drop below what a member still has left.
+CREATE FUNCTION "pulsefit"."keep_sold_plan_type"() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.plan_type <> OLD.plan_type
+     AND EXISTS (SELECT 1 FROM pulsefit.membership WHERE plan_id = OLD.plan_id) THEN
+    RAISE EXCEPTION 'plan % has been sold, so its type cannot change', OLD.plan_id
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'plan_type_fixed_once_sold';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pulsefit.membership
+              WHERE plan_id = OLD.plan_id AND classes_left > NEW.class_count) THEN
+    RAISE EXCEPTION 'plan % has members with more than % classes left', OLD.plan_id, NEW.class_count
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'membership_classes_left_within_plan';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER "plan_type_fixed_once_sold"
+  BEFORE UPDATE OF "plan_type", "class_count" ON "pulsefit"."membership_plan"
+  FOR EACH ROW EXECUTE FUNCTION "pulsefit"."keep_sold_plan_type"();

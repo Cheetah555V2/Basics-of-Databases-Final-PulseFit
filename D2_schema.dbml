@@ -22,7 +22,7 @@ Project pulsefit {
   Not expressible in DBML, to add in schema.sql:
   - One active card per member (partial unique index).
   - No overlapping classes for a trainer (EXCLUDE constraint).
-  - classes_left is set only for class packs (trigger).
+  - classes_left is set only for class packs and never exceeds class_count (trigger).
   '''
 }
 

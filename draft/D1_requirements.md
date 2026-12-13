@@ -34,7 +34,7 @@ PulseFit is a gym chain in Dubai with 8 locations. Members hold memberships (mon
 
 1. A membership works at all 8 locations. Prices are in AED; times are reported in Asia/Dubai.
 2. Monthly and yearly memberships include unlimited classes. A booking uses one of these first, and a class pack only if there is none.
-3. A class pack is valid for 90 days. It opens the door while it has classes left, or on the day of a booked class.
+3. A class pack is valid for the duration of its plan. It opens the door while it has classes left, or on the day of a booked class.
 4. A member can book only before the class starts, with a membership that is valid on the class date. A booking takes one class from a pack.
 5. A member can cancel only before the class starts, and the class returns to their pack. A no-show does not get it back.
 6. The trainer marks attendance. A booking still unmarked after the class ends becomes a no-show.
