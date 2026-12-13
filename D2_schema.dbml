@@ -1,0 +1,161 @@
+// D2. PulseFit schema (draft)
+
+Project pulsefit {
+  database_type: 'PostgreSQL'
+  Note: '''
+  Normal form: 3NF. In every table, each non-key column depends on the key,
+  the whole key and no other non-key column.
+
+  Points to explain:
+  - booking.member_id also follows from booking.membership_id. It is still 3NF
+    because member_id is part of the key (class_session_id, member_id), but it is
+    not BCNF. It lets the database block a double booking.
+  - check_in stores card_id only; the member comes from the card.
+  - membership.price_paid, currency_code and ends_on record what was sold. Plan price and
+    duration may change later, so they do not follow from plan_id.
+
+  Deliberate redundancy (both can be recounted from booking):
+  - class_session.booked_count, so a CHECK can stop overbooking.
+  - membership.classes_left, so a CHECK can stop a pack going below zero.
+  Both must change in the same transaction as the booking.
+
+  Not expressible in DBML, added by hand in schema.sql:
+  - One active card per member (partial unique index).
+  - No overlapping classes for a trainer (EXCLUDE constraint).
+  - classes_left is set only for class packs and never exceeds class_count (trigger).
+  '''
+}
+
+Table pulsefit.location {
+  location_id int [pk, increment]
+  name text [not null, unique]
+  address text [not null]
+}
+
+Table pulsefit.member {
+  member_id int [pk, increment]
+  full_name text [not null]
+  phone varchar(16) [not null, unique, check: `phone ~ '^[+][1-9][0-9]{1,14}$'`, note: 'E.164']
+  email text [not null, unique, check: `email = lower(email) and length(email) <= 254 and email ~ '^[^@ ]+@[^@ ]+[.][^@ ]+$'`]
+  joined_on date [not null, default: `(now() at time zone 'Asia/Dubai')::date`]
+}
+
+Table pulsefit.card {
+  card_id int [pk, increment]
+  member_id int [not null, ref: > pulsefit.member.member_id]
+  card_number text [not null, unique]
+  status text [not null, default: 'active', check: `status in ('active', 'blocked')`]
+  issued_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    member_id
+  }
+}
+
+Table pulsefit.membership_plan {
+  plan_id int [pk, increment]
+  name text [not null, unique]
+  plan_type text [not null, check: `plan_type in ('monthly', 'yearly', 'class_pack')`]
+  price numeric(19,4) [not null, check: `price > 0`]
+  currency_code char(3) [not null, default: 'AED', check: `currency_code in ('AED')`, note: 'ISO 4217']
+  duration_days int [not null, check: `duration_days > 0`]
+  class_count int [null, check: `class_count > 0`, note: 'Class packs only']
+
+  checks {
+    `(plan_type = 'class_pack') = (class_count is not null)` [name: 'plan_class_count_only_for_packs']
+  }
+}
+
+Table pulsefit.membership {
+  membership_id int [pk, increment]
+  member_id int [not null, ref: > pulsefit.member.member_id]
+  plan_id int [not null, ref: > pulsefit.membership_plan.plan_id]
+  price_paid numeric(19,4) [not null, check: `price_paid >= 0`]
+  currency_code char(3) [not null, default: 'AED', check: `currency_code in ('AED')`, note: 'ISO 4217']
+  starts_on date [not null]
+  ends_on date [not null]
+  classes_left int [null, check: `classes_left >= 0`, note: 'Class packs only']
+
+  checks {
+    `ends_on >= starts_on` [name: 'membership_dates_in_order']
+  }
+
+  indexes {
+    (membership_id, member_id) [unique, note: 'Target of the booking foreign key']
+    (member_id, ends_on)
+    ends_on
+  }
+}
+
+Table pulsefit.trainer {
+  trainer_id int [pk, increment]
+  full_name text [not null]
+  phone varchar(16) [not null, unique, check: `phone ~ '^[+][1-9][0-9]{1,14}$'`, note: 'E.164']
+  email text [not null, unique, check: `email = lower(email) and length(email) <= 254 and email ~ '^[^@ ]+@[^@ ]+[.][^@ ]+$'`]
+}
+
+Table pulsefit.class_type {
+  class_type_id int [pk, increment]
+  name text [not null, unique]
+}
+
+Table pulsefit.class_session {
+  class_session_id int [pk, increment]
+  location_id int [not null, ref: > pulsefit.location.location_id]
+  class_type_id int [not null, ref: > pulsefit.class_type.class_type_id]
+  trainer_id int [not null, ref: > pulsefit.trainer.trainer_id]
+  starts_at timestamptz [not null]
+  ends_at timestamptz [not null]
+  capacity int [not null, check: `capacity > 0`]
+  booked_count int [not null, default: 0, check: `booked_count >= 0`]
+
+  checks {
+    `ends_at > starts_at` [name: 'session_times_in_order']
+    `booked_count <= capacity` [name: 'session_not_overbooked']
+  }
+
+  indexes {
+    (trainer_id, starts_at) [unique]
+    (location_id, starts_at)
+    starts_at
+  }
+}
+
+Table pulsefit.booking {
+  booking_id bigint [pk, increment]
+  class_session_id int [not null, ref: > pulsefit.class_session.class_session_id]
+  member_id int [not null, note: 'For one booking per member per class; checked by the composite Ref below']
+  membership_id int [not null]
+  status text [not null, default: 'booked', check: `status in ('booked', 'cancelled', 'attended', 'no_show')`]
+  booked_at timestamptz [not null, default: `now()`]
+  cancelled_at timestamptz [null]
+  marked_at timestamptz [null, note: 'When marked attended or no-show']
+
+  checks {
+    `(status = 'cancelled') = (cancelled_at is not null)` [name: 'booking_cancel_time']
+    `(status in ('attended', 'no_show')) = (marked_at is not null)` [name: 'booking_marked_time']
+  }
+
+  indexes {
+    (class_session_id, member_id) [unique, note: 'One row per member per class; rebooking reuses it']
+    member_id [note: 'A member history: Q2 and Q8']
+    membership_id
+  }
+}
+
+// The membership used must belong to the member who booked.
+Ref: pulsefit.booking.(membership_id, member_id) > pulsefit.membership.(membership_id, member_id)
+
+Table pulsefit.check_in {
+  check_in_id bigint [pk, increment]
+  card_id int [not null, ref: > pulsefit.card.card_id]
+  location_id int [not null, ref: > pulsefit.location.location_id]
+  swiped_at timestamptz [not null, note: 'Set by the reader; no default, because stored swipes arrive late']
+  result text [not null, check: `result in ('allowed', 'denied')`]
+  reader_event_id uuid [not null, unique, note: 'Stops a resent swipe being stored twice']
+
+  indexes {
+    swiped_at [note: 'Nightly Parquet export reads one day']
+    (card_id, swiped_at) [note: 'A member gym visits: Q2']
+  }
+}

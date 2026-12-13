@@ -27,18 +27,19 @@ PulseFit is a gym chain in Dubai with 8 locations. Members hold memberships (mon
 | Trainer | Name, contact details |
 | Class type | Name, for example yoga or spin |
 | Class session | Location, class type, trainer, start, end, capacity |
-| Booking | Session, member, membership used, status (booked, cancelled, attended, no-show), time of each change |
+| Booking | Session, member, membership used, status (booked, cancelled, attended, no-show), time booked, cancelled and marked (latest only) |
 | Check-in | Card, location, time, result (allowed or denied), reader event ID |
 
 ## 3. Business rules (A)
 
 1. A membership works at all 8 locations. Prices are in AED; times are reported in Asia/Dubai.
-2. Monthly and yearly memberships include unlimited classes. A booking uses one of these first, and a class pack only if there is none.
-3. A class pack is valid for 90 days. It opens the door while it has classes left, or on the day of a booked class.
-4. A member can book only before the class starts. A booking takes one class from a pack.
+2. Monthly and yearly memberships include gym entry and unlimited classes. A booking uses one of these first, and a class pack only if there is none.
+3. A class pack is valid for the duration of its plan. It opens the door while it has classes left, or on the day of a booked class.
+4. A member can book only before the class starts, with a membership that is valid on the class date. A booking takes one class from a pack.
 5. A member can cancel only before the class starts, and the class returns to their pack. A no-show does not get it back.
 6. The trainer marks attendance. A booking still unmarked after the class ends becomes a no-show.
-7. Waiting lists and payment processing are out of scope.
+7. A member has at most one active card. A lost card is blocked before a new one is issued.
+8. Waiting lists and payment processing are out of scope.
 
 ## 4. The 8 questions the database must answer
 
@@ -49,7 +50,7 @@ PulseFit is a gym chain in Dubai with 8 locations. Members hold memberships (mon
 | Q3 | What is the class fill rate per trainer? | Non-cancelled bookings divided by capacity, over past classes |
 | Q4 | Whose membership expires in 7 days? | End date from today to 7 days ahead, with no follow-on membership already bought |
 | Q5 | What are the peak check-in hours per location? | Allowed check-ins grouped by location and hour of day |
-| Q6 | What is churn per month? | Members whose membership ended in the month (by date, or a pack used up) and who started no new one within 30 days. Recent months are provisional |
+| Q6 | What is churn per month? | Members whose membership ended in the month (by date, or a pack used up) and who had no other valid membership then or in the next 30 days. Recent months are provisional |
 | Q7 | What is the most popular class type per location? | The type with the most non-cancelled bookings |
 | Q8 | How many no-shows does each member have? | Number of bookings with status no-show |
 
@@ -86,8 +87,8 @@ PulseFit is a gym chain in Dubai with 8 locations. Members hold memberships (mon
 | Expiry and churn reports | At most 1 day old |
 | Weekly check-in analytics | Refreshed every night, so at most 24 hours old |
 | Availability | 99.9% while gyms are open. If the database is unreachable, staff admit members by hand and readers send stored swipes later |
-| History | Raw check-ins kept for 2 years, weekly totals and memberships kept longer |
-| Privacy | Contact details only for front desk and managers; trainers see roster names; analytics uses no names |
+| History | Raw check-ins kept for 2 years in PostgreSQL; nightly Parquet files and memberships kept longer |
+| Privacy | Contact details only for front desk and managers; trainers see roster names; analytics files hold no names or card numbers |
 
 ## 6. What must never happen
 
@@ -103,7 +104,7 @@ PulseFit is a gym chain in Dubai with 8 locations. Members hold memberships (mon
 | Requirement | Design consequence |
 |---|---|
 | Never overbook, never below zero | Book in one transaction that locks or conditionally updates the class and the pack, backed by constraints |
-| 11 million check-ins a year | Index by time and location; consider monthly partitions |
-| Weekly analytics up to 24 hours old | A summary refreshed nightly is enough; real-time analytics is not needed |
+| 11 million check-ins a year | Index by time, and by card and time; consider monthly partitions; a nightly export to Parquet files |
+| Weekly analytics up to 24 hours old | DuckDB on the nightly Parquet files is enough; real-time analytics is not needed |
 | Readers send swipes again | A unique reader event ID |
-| About 1 read and under 1 write per second on average | Start with PostgreSQL alone and compare other options in the ADR |
+| About 1 read and under 1 write per second on average | PostgreSQL for all live data, DuckDB only for check-in analytics; compare the options in the ADR |
