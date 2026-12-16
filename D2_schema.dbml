@@ -23,6 +23,12 @@ Project pulsefit {
   - One active card per member (partial unique index).
   - No overlapping classes for a trainer (EXCLUDE constraint).
   - classes_left is set only for class packs and never exceeds class_count (trigger).
+  - Row level security, the roles door_reader and analytics_job, the views and the
+    functions book_class() and cancel_booking(): all in rls.sql, which needs the
+    Supabase auth schema, so schema.sql still runs on an empty PostgreSQL.
+
+  Access (see D1 section 1): staff holds the people who work at the gyms. Members,
+  trainers and staff are linked to a login through auth_user_id.
   '''
 }
 
@@ -38,6 +44,7 @@ Table pulsefit.member {
   phone varchar(16) [not null, unique, check: `phone ~ '^[+][1-9][0-9]{1,14}$'`, note: 'E.164']
   email text [not null, unique, check: `email = lower(email) and length(email) <= 254 and email ~ '^[^@ ]+@[^@ ]+[.][^@ ]+$'`]
   joined_on date [not null, default: `(now() at time zone 'Asia/Dubai')::date`]
+  auth_user_id uuid [null, unique, note: 'Supabase Auth user id (auth.users.id). No foreign key, so schema.sql also runs on plain PostgreSQL. Empty until the member gets an app login']
 }
 
 Table pulsefit.card {
@@ -92,6 +99,7 @@ Table pulsefit.trainer {
   full_name text [not null]
   phone varchar(16) [not null, unique, check: `phone ~ '^[+][1-9][0-9]{1,14}$'`, note: 'E.164']
   email text [not null, unique, check: `email = lower(email) and length(email) <= 254 and email ~ '^[^@ ]+@[^@ ]+[.][^@ ]+$'`]
+  auth_user_id uuid [null, unique, note: 'Supabase Auth user id (auth.users.id); see member.auth_user_id']
 }
 
 Table pulsefit.class_type {
@@ -155,7 +163,23 @@ Table pulsefit.check_in {
   reader_event_id uuid [not null, unique, note: 'Stops a resent swipe being stored twice']
 
   indexes {
-    swiped_at [note: 'Nightly Parquet export reads one day']
+    swiped_at [note: 'Nightly copy to DuckDB reads a 7-day window']
     (card_id, swiped_at) [note: 'A member gym visits: Q2']
+  }
+}
+
+Table pulsefit.staff {
+  staff_id int [pk, increment]
+  auth_user_id uuid [not null, unique, note: 'Supabase Auth user id (auth.users.id); see member.auth_user_id']
+  full_name text [not null]
+  role text [not null, check: `role in ('front_desk', 'location_manager', 'head_office')`]
+  location_id int [null, ref: >? pulsefit.location.location_id, note: 'The gym a front desk or location manager works at; empty for head office, who see all gyms']
+
+  checks {
+    `(role = 'head_office') = (location_id is null)` [name: 'staff_location_by_role']
+  }
+
+  indexes {
+    location_id
   }
 }

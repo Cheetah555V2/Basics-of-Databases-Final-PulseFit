@@ -1,0 +1,213 @@
+DROP INDEX
+DROP INDEX
+psql:perf/02_stage_indexes.sql:7: NOTICE:  index "check_in_allowed_time_loc_idx" does not exist, skipping
+DROP INDEX
+CREATE INDEX
+CREATE INDEX
+VACUUM
+           indexname            |  size  
+--------------------------------+--------
+ check_in_allowed_time_loc_idx  | 316 MB
+ check_in_card_id_swiped_at_idx | 330 MB
+ check_in_pkey                  | 235 MB
+ check_in_reader_event_id_key   | 438 MB
+(4 rows)
+
+SET
+SET
+===== Q5 (run 1, may be cold) =====
+                                                                    QUERY PLAN                                                                     
+---------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort (actual time=466.006..466.011 rows=24 loops=1)
+   Sort Key: l.name, (row_number() OVER (?))
+   Sort Method: quicksort  Memory: 26kB
+   Buffers: shared hit=22619 read=3027
+   ->  Hash Join (actual time=465.854..465.901 rows=24 loops=1)
+         Hash Cond: (ci.location_id = l.location_id)
+         Buffers: shared hit=22613 read=3027
+         ->  WindowAgg (actual time=465.792..465.823 rows=24 loops=1)
+               Run Condition: (row_number() OVER (?) <= 3)
+               Buffers: shared hit=22612 read=3027
+               ->  Sort (actual time=465.771..465.777 rows=160 loops=1)
+                     Sort Key: ci.location_id, (count(*)) DESC, ((EXTRACT(hour FROM (ci.swiped_at AT TIME ZONE 'Asia/Dubai'::text)))::integer)
+                     Sort Method: quicksort  Memory: 30kB
+                     Buffers: shared hit=22612 read=3027
+                     ->  HashAggregate (actual time=465.352..465.697 rows=160 loops=1)
+                           Group Key: ci.location_id, (EXTRACT(hour FROM (ci.swiped_at AT TIME ZONE 'Asia/Dubai'::text)))::integer
+                           Batches: 1  Memory Usage: 3105kB
+                           Buffers: shared hit=22609 read=3027
+                           ->  Index Only Scan using check_in_allowed_time_loc_idx on check_in ci (actual time=0.357..354.135 rows=789375 loops=1)
+                                 Index Cond: ((swiped_at > (now() - '28 days'::interval)) AND (swiped_at <= now()))
+                                 Heap Fetches: 0
+                                 Buffers: shared hit=22609 read=3027
+         ->  Hash (actual time=0.027..0.028 rows=8 loops=1)
+               Buckets: 1024  Batches: 1  Memory Usage: 9kB
+               Buffers: shared hit=1
+               ->  Seq Scan on location l (actual time=0.020..0.021 rows=8 loops=1)
+                     Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=255
+ Planning Time: 1.708 ms
+ Execution Time: 467.486 ms
+(31 rows)
+
+===== Q5 (run 2, warm) =====
+                                                                    QUERY PLAN                                                                     
+---------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort (actual time=422.069..422.072 rows=24 loops=1)
+   Sort Key: l.name, (row_number() OVER (?))
+   Sort Method: quicksort  Memory: 26kB
+   Buffers: shared hit=25637
+   ->  Hash Join (actual time=421.988..422.026 rows=24 loops=1)
+         Hash Cond: (ci.location_id = l.location_id)
+         Buffers: shared hit=25637
+         ->  WindowAgg (actual time=421.943..421.967 rows=24 loops=1)
+               Run Condition: (row_number() OVER (?) <= 3)
+               Buffers: shared hit=25636
+               ->  Sort (actual time=421.922..421.928 rows=160 loops=1)
+                     Sort Key: ci.location_id, (count(*)) DESC, ((EXTRACT(hour FROM (ci.swiped_at AT TIME ZONE 'Asia/Dubai'::text)))::integer)
+                     Sort Method: quicksort  Memory: 30kB
+                     Buffers: shared hit=25636
+                     ->  HashAggregate (actual time=421.521..421.866 rows=160 loops=1)
+                           Group Key: ci.location_id, (EXTRACT(hour FROM (ci.swiped_at AT TIME ZONE 'Asia/Dubai'::text)))::integer
+                           Batches: 1  Memory Usage: 3105kB
+                           Buffers: shared hit=25636
+                           ->  Index Only Scan using check_in_allowed_time_loc_idx on check_in ci (actual time=0.039..315.628 rows=789375 loops=1)
+                                 Index Cond: ((swiped_at > (now() - '28 days'::interval)) AND (swiped_at <= now()))
+                                 Heap Fetches: 0
+                                 Buffers: shared hit=25636
+         ->  Hash (actual time=0.027..0.028 rows=8 loops=1)
+               Buckets: 1024  Batches: 1  Memory Usage: 9kB
+               Buffers: shared hit=1
+               ->  Seq Scan on location l (actual time=0.020..0.022 rows=8 loops=1)
+                     Buffers: shared hit=1
+ Planning Time: 0.401 ms
+ Execution Time: 423.738 ms
+(29 rows)
+
+===== Q2 member 5000 (run 1) =====
+                                                             QUERY PLAN                                                             
+------------------------------------------------------------------------------------------------------------------------------------
+ Sort (actual time=0.606..0.610 rows=6 loops=1)
+   Sort Key: ((s.starts_at AT TIME ZONE 'Asia/Dubai'::text)) DESC
+   Sort Method: quicksort  Memory: 25kB
+   Buffers: shared hit=124 read=2
+   CTE p
+     ->  Result (actual time=0.002..0.002 rows=1 loops=1)
+   ->  Append (actual time=0.545..0.581 rows=6 loops=1)
+         Buffers: shared hit=121 read=2
+         ->  Nested Loop (actual time=0.033..0.035 rows=0 loops=1)
+               Buffers: shared hit=2
+               ->  Nested Loop (actual time=0.033..0.034 rows=0 loops=1)
+                     Buffers: shared hit=2
+                     ->  Nested Loop (actual time=0.033..0.034 rows=0 loops=1)
+                           Join Filter: ((s.starts_at < p.as_of) AND (s.starts_at >= (p.as_of - '30 days'::interval)))
+                           Buffers: shared hit=2
+                           ->  Nested Loop (actual time=0.033..0.033 rows=0 loops=1)
+                                 Buffers: shared hit=2
+                                 ->  CTE Scan on p (actual time=0.004..0.005 rows=1 loops=1)
+                                 ->  Bitmap Heap Scan on booking b (actual time=0.026..0.026 rows=0 loops=1)
+                                       Recheck Cond: (member_id = p.member_id)
+                                       Filter: (status = 'attended'::text)
+                                       Buffers: shared hit=2
+                                       ->  Bitmap Index Scan on booking_member_id_idx (actual time=0.012..0.012 rows=0 loops=1)
+                                             Index Cond: (member_id = p.member_id)
+                                             Buffers: shared hit=2
+                           ->  Index Scan using class_session_pkey on class_session s (never executed)
+                                 Index Cond: (class_session_id = b.class_session_id)
+                     ->  Index Scan using location_pkey on location l (never executed)
+                           Index Cond: (location_id = s.location_id)
+               ->  Index Scan using class_type_pkey on class_type ct (never executed)
+                     Index Cond: (class_type_id = s.class_type_id)
+         ->  Hash Join (actual time=0.511..0.544 rows=6 loops=1)
+               Hash Cond: (ci.location_id = l_1.location_id)
+               Buffers: shared hit=119 read=2
+               ->  Nested Loop (actual time=0.468..0.495 rows=6 loops=1)
+                     Join Filter: ((ci.swiped_at <= p_1.as_of) AND (ci.swiped_at >= (p_1.as_of - '30 days'::interval)))
+                     Rows Removed by Join Filter: 106
+                     Buffers: shared hit=118 read=2
+                     ->  Nested Loop (actual time=0.023..0.024 rows=1 loops=1)
+                           Buffers: shared hit=3
+                           ->  CTE Scan on p p_1 (actual time=0.000..0.001 rows=1 loops=1)
+                           ->  Index Scan using card_member_id_idx on card c (actual time=0.018..0.019 rows=1 loops=1)
+                                 Index Cond: (member_id = p_1.member_id)
+                                 Buffers: shared hit=3
+                     ->  Index Scan using check_in_card_id_swiped_at_idx on check_in ci (actual time=0.063..0.436 rows=112 loops=1)
+                           Index Cond: (card_id = c.card_id)
+                           Filter: (result = 'allowed'::text)
+                           Rows Removed by Filter: 1
+                           Buffers: shared hit=115 read=2
+               ->  Hash (actual time=0.020..0.021 rows=8 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                     Buffers: shared hit=1
+                     ->  Seq Scan on location l_1 (actual time=0.010..0.011 rows=8 loops=1)
+                           Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=414 read=7
+ Planning Time: 5.101 ms
+ Execution Time: 0.746 ms
+(58 rows)
+
+===== Q2 member 5000 (run 2, warm) =====
+                                                             QUERY PLAN                                                             
+------------------------------------------------------------------------------------------------------------------------------------
+ Sort (actual time=0.312..0.316 rows=6 loops=1)
+   Sort Key: ((s.starts_at AT TIME ZONE 'Asia/Dubai'::text)) DESC
+   Sort Method: quicksort  Memory: 25kB
+   Buffers: shared hit=123
+   CTE p
+     ->  Result (actual time=0.002..0.002 rows=1 loops=1)
+   ->  Append (actual time=0.287..0.307 rows=6 loops=1)
+         Buffers: shared hit=123
+         ->  Nested Loop (actual time=0.038..0.039 rows=0 loops=1)
+               Buffers: shared hit=2
+               ->  Nested Loop (actual time=0.038..0.038 rows=0 loops=1)
+                     Buffers: shared hit=2
+                     ->  Nested Loop (actual time=0.037..0.038 rows=0 loops=1)
+                           Join Filter: ((s.starts_at < p.as_of) AND (s.starts_at >= (p.as_of - '30 days'::interval)))
+                           Buffers: shared hit=2
+                           ->  Nested Loop (actual time=0.037..0.038 rows=0 loops=1)
+                                 Buffers: shared hit=2
+                                 ->  CTE Scan on p (actual time=0.004..0.004 rows=1 loops=1)
+                                 ->  Bitmap Heap Scan on booking b (actual time=0.032..0.032 rows=0 loops=1)
+                                       Recheck Cond: (member_id = p.member_id)
+                                       Filter: (status = 'attended'::text)
+                                       Buffers: shared hit=2
+                                       ->  Bitmap Index Scan on booking_member_id_idx (actual time=0.010..0.010 rows=0 loops=1)
+                                             Index Cond: (member_id = p.member_id)
+                                             Buffers: shared hit=2
+                           ->  Index Scan using class_session_pkey on class_session s (never executed)
+                                 Index Cond: (class_session_id = b.class_session_id)
+                     ->  Index Scan using location_pkey on location l (never executed)
+                           Index Cond: (location_id = s.location_id)
+               ->  Index Scan using class_type_pkey on class_type ct (never executed)
+                     Index Cond: (class_type_id = s.class_type_id)
+         ->  Hash Join (actual time=0.249..0.265 rows=6 loops=1)
+               Hash Cond: (ci.location_id = l_1.location_id)
+               Buffers: shared hit=121
+               ->  Nested Loop (actual time=0.212..0.224 rows=6 loops=1)
+                     Join Filter: ((ci.swiped_at <= p_1.as_of) AND (ci.swiped_at >= (p_1.as_of - '30 days'::interval)))
+                     Rows Removed by Join Filter: 106
+                     Buffers: shared hit=120
+                     ->  Nested Loop (actual time=0.020..0.021 rows=1 loops=1)
+                           Buffers: shared hit=3
+                           ->  CTE Scan on p p_1 (actual time=0.000..0.001 rows=1 loops=1)
+                           ->  Index Scan using card_member_id_idx on card c (actual time=0.018..0.018 rows=1 loops=1)
+                                 Index Cond: (member_id = p_1.member_id)
+                                 Buffers: shared hit=3
+                     ->  Index Scan using check_in_card_id_swiped_at_idx on check_in ci (actual time=0.019..0.174 rows=112 loops=1)
+                           Index Cond: (card_id = c.card_id)
+                           Filter: (result = 'allowed'::text)
+                           Rows Removed by Filter: 1
+                           Buffers: shared hit=117
+               ->  Hash (actual time=0.017..0.017 rows=8 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                     Buffers: shared hit=1
+                     ->  Seq Scan on location l_1 (actual time=0.010..0.012 rows=8 loops=1)
+                           Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=40
+ Planning Time: 1.692 ms
+ Execution Time: 0.453 ms
+(58 rows)
+

@@ -43,7 +43,7 @@ BEGIN;
 
 SET LOCAL work_mem = '64MB';   -- small enough for a free hosted database
 
-TRUNCATE pulsefit.check_in, pulsefit.booking, pulsefit.class_session,
+TRUNCATE pulsefit.staff, pulsefit.check_in, pulsefit.booking, pulsefit.class_session,
          pulsefit.class_type, pulsefit.trainer, pulsefit.membership,
          pulsefit.membership_plan, pulsefit.card, pulsefit.member,
          pulsefit.location
