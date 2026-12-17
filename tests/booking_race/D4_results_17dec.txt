@@ -1,0 +1,40 @@
+D4 critical write: results of the 17 Dec rerun (pgbench, real concurrent sessions)
+Database: empty PostgreSQL 17 + D2_1_schema.sql + D3_1_seed.sql + D2_3_rls.sql (current files), local machine, no network delay.
+Every booking is made by a logged-in member (role authenticated) calling pulsefit.book_class(). A refused booking is caught
+and logged by its code (race_try in D4_pgbench_setup.sql): ok, PF001 = class full, PF002 = no classes left.
+Scripts: tests/booking_race/D4_pgbench_setup.sql, D4_pgbench_book.sql, D4_pgbench_result.sql, D4_pgbench_pack_setup.sql,
+D4_pgbench_pack.sql, D4_two_sessions.sh. (The earlier python tests of 15 and 16 Dec are in D4_race.py, D4_run.py, D4_results_*.jsonl.)
+
+1. 100 members book the same 30-place class at the same moment (60 monthly, 40 class pack), 5 runs
+   run  ok  PF001  bookings  booked_count  capacity   average latency
+   1    30  70     30        30            30         274 ms
+   2    30  70     30        30            30         277 ms
+   3    30  70     30        30            30         261 ms
+   4    30  70     30        30            30         290 ms
+   5    30  70     30        30            30         284 ms
+   Packs below zero: 0. Bookings made with a pack equal the classes taken from packs in every run (10, 13, 8, 10, 15).
+   Latency of one booking in an extra run with a log (100 at once): p50 248 ms, p95 297 ms, max 306 ms (D1 target: p95 under 500 ms).
+
+2. One member with 1 class left in a pack tries 20 different classes at once (20 sessions), 5 runs
+   Every run: 1 ok, 19 PF002 (no classes left); 1 booking by that member; classes_left = 0.
+
+3. Two real sessions book the last place (29 of 30 taken), output of D4_two_sessions.sh
+   The class has 29 of 30 places taken. Session A (member 100) and session B (member 99) both book the last place.
+   [A] A starts 56.192
+   [A] 24984
+   [A] 
+   [A] A commits 59.205
+   [B] Time: 1.097 ms
+   [B] B starts 57.291
+   [B] psql:sess_b.sql:8: ERROR:  the class is full, has started or does not exist
+   [B] CONTEXT:  PL/pgSQL function book_class(integer,integer) line 17 at RAISE
+   [B] Time: 1921.266 ms (00:01.921)
+   [B] Time: 0.468 ms
+   [B] Time: 1.067 ms
+    bookings | booked_count | capacity | packs_below_zero | pack_bookings | pack_classes_used 
+   ----------+--------------+----------+------------------+---------------+-------------------
+          30 |           30 |       30 |                0 |             1 |                 1
+   Session A asked at 56.192 s and committed at 59.205 s; session B asked at 57.291 s, waited 1,921 ms on the class row,
+   and was refused with "the class is full" as soon as A committed. Result: 30 bookings, booked_count 30, capacity 30.
+
+4. Daily counter check (D4_counter_check.sql) after all runs: 0 rows returned (must be 0). Packs below zero: 0.

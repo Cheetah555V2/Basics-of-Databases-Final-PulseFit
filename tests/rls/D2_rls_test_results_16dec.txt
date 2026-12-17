@@ -1,0 +1,57 @@
+--- 1. member (login of member 1)
+PASS member sees only their own row in member
+PASS member sees only their own cards, memberships, bookings and check-ins
+PASS member cannot read trainer or staff rows
+PASS member sees the whole timetable and the trainer names
+PASS member cannot change member, booking or class rows (0 rows changed)
+PASS booked_count and classes_left cannot be written directly (permission denied)
+PASS member cannot insert a booking or a member directly
+--- 2. a login that belongs to nobody
+PASS a login with no member, trainer or staff row sees no personal data
+PASS book_class refuses a login that is not a member (PF005)
+--- 3. anon (not logged in)
+PASS anon has no access to the schema
+--- 4. trainer 1
+PASS trainer cannot read the member table (no phone, no email)
+PASS trainer reads the roster of own classes with names only (1338 rows)
+PASS trainer sees bookings of own classes only, and only their own trainer row
+PASS trainer marks attendance in own class only
+PASS trainer cannot cancel a booking (counter and pack would go wrong)
+--- 5. front desk, location 1
+PASS front desk reads all members and cards (contact details)
+PASS front desk sees check-ins and bookings of their own gym only
+PASS front desk registers a member, issues a card and sells a membership
+PASS the classes_left trigger still works when front desk sells (it runs as the owner)
+PASS front desk cannot schedule classes and sees only their own staff row
+--- 6. location manager, location 1 (and 2)
+PASS manager schedules a class at their own gym
+PASS manager cannot create or change classes of another gym
+PASS manager sees bookings of own gym and all members
+--- 7. head office
+PASS head office cannot read member, trainer or card tables (D1: contact details only front desk and managers)
+PASS head office reads all memberships, bookings and check-ins (churn, fill rate, peak hours)
+PASS head office edits plans and manages staff
+PASS head office does not schedule classes (location managers do)
+--- 8. door reader (a system)
+PASS door reader reads cards and memberships (to decide who may enter)
+PASS door reader cannot read names, phones or emails
+PASS door reader stores a swipe through record_swipe(), and a resent swipe is stored once
+PASS door reader can only add swipes, through the function: no table access to check_in, no card changes
+--- 9. nightly analytics job (a system)
+PASS without the person key the view fails and returns no rows
+PASS job reads all check-ins with the location name and a person key
+PASS one key per person: a replaced card keeps the key, so the person is counted once
+PASS a different secret gives a different key (the key is not a plain hash of the id)
+PASS job cannot read check_in, card or member directly, and writes nothing (matches D1 5.3: it sees a person key, no card_id, no names)
+--- 10. book_class and cancel_booking (demo members a1, a2, a3)
+PASS member 1 books (monthly): booked_count 1
+PASS the same member booking the same class again is refused (PF003) and the counter stays 1
+PASS using another member's membership is refused (PF004) and nothing changes
+PASS member 2 books with the last class of a pack: pack 0, booked_count 2 (class now full)
+PASS a full class refuses the third member (PF001)
+PASS an empty pack is refused (PF002) and the class counter is rolled back to 0
+PASS a member cannot cancel another member's booking (PF006)
+PASS cancel gives the class back to the pack and the place to the class, once only
+PASS booking again after cancelling reuses the same booking row and uses the pack again
+PASS booked_count (2) equals the real bookings (2)
+ALL RLS CHECKS PASSED

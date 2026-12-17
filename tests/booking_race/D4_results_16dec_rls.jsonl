@@ -1,0 +1,17 @@
+{"v": "F", "sc": "S1", "ok": 30, "tally": {"full": 70, "ok": 30}, "booked_count": 30, "real_rows": 30, "cap": 30, "pack_dec": 12, "ok_pack": 12, "retries": 0, "p95": 201, "max": 203}
+{"v": "F", "sc": "S1", "ok": 30, "tally": {"full": 70, "ok": 30}, "booked_count": 30, "real_rows": 30, "cap": 30, "pack_dec": 11, "ok_pack": 11, "retries": 0, "p95": 100, "max": 102}
+{"v": "F", "sc": "S1", "ok": 30, "tally": {"ok": 30, "full": 70}, "booked_count": 30, "real_rows": 30, "cap": 30, "pack_dec": 10, "ok_pack": 10, "retries": 0, "p95": 99, "max": 100}
+{"v": "F", "sc": "S1", "ok": 30, "tally": {"ok": 30, "full": 70}, "booked_count": 30, "real_rows": 30, "cap": 30, "pack_dec": 10, "ok_pack": 10, "retries": 0, "p95": 81, "max": 83}
+{"v": "F", "sc": "S1", "ok": 30, "tally": {"full": 70, "ok": 30}, "booked_count": 30, "real_rows": 30, "cap": 30, "pack_dec": 12, "ok_pack": 12, "retries": 0, "p95": 83, "max": 84}
+{"v": "F", "sc": "S2", "ok": 1, "tally": {"noclasses": 19, "ok": 1}, "classes_left_after": 0, "real_rows": 1, "retries": 0, "p95": 12}
+{"v": "F", "sc": "S2", "ok": 1, "tally": {"noclasses": 19, "ok": 1}, "classes_left_after": 0, "real_rows": 1, "retries": 0, "p95": 11}
+{"v": "F", "sc": "S2", "ok": 1, "tally": {"noclasses": 19, "ok": 1}, "classes_left_after": 0, "real_rows": 1, "retries": 0, "p95": 11}
+{"v": "F", "sc": "S2", "ok": 1, "tally": {"noclasses": 19, "ok": 1}, "classes_left_after": 0, "real_rows": 1, "retries": 0, "p95": 9}
+{"v": "F", "sc": "S2", "ok": 1, "tally": {"noclasses": 19, "ok": 1}, "classes_left_after": 0, "real_rows": 1, "retries": 0, "p95": 9}
+{"v": "F", "sc": "S3", "ok": 1, "tally": {"dup": 9, "ok": 1}, "booked_count": 1, "member_rows": 1, "retries": 0}
+{"v": "F", "sc": "S3", "ok": 1, "tally": {"dup": 9, "ok": 1}, "booked_count": 1, "member_rows": 1, "retries": 0}
+{"v": "F", "sc": "S3", "ok": 1, "tally": {"dup": 9, "ok": 1}, "booked_count": 1, "member_rows": 1, "retries": 0}
+{"v": "F", "sc": "S3", "ok": 1, "tally": {"dup": 9, "ok": 1}, "booked_count": 1, "member_rows": 1, "retries": 0}
+{"v": "F", "sc": "S3", "ok": 1, "tally": {"dup": 9, "ok": 1}, "booked_count": 1, "member_rows": 1, "retries": 0}
+{"v": "F", "sc": "S4", "ok": 30, "tally": {"ok": 30, "full": 120}, "booked_count": 30, "real_rows": 30, "retries": 0, "p50": 1, "p95": 2, "max": 6, "seconds": 3.1}
+{"v": "F", "sc": "S4", "ok": 30, "tally": {"ok": 30, "full": 120}, "booked_count": 30, "real_rows": 30, "retries": 0, "p50": 1, "p95": 2, "max": 3, "seconds": 3.1}

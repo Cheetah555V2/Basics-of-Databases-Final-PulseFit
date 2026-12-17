@@ -20,15 +20,16 @@ PulseFit is a gym chain in Dubai with 8 locations. Members hold memberships (mon
 | Data | Main contents |
 |---|---|
 | Location | Name, address |
-| Member | Name, phone, email, join date |
+| Member | Name, phone, email, join date, app login (optional) |
 | Card | Card number, member, active or blocked |
 | Membership plan | Type (monthly, yearly, class pack), price, duration, number of classes |
 | Membership | Member, plan, price paid, start date, end date, classes left (packs only) |
-| Trainer | Name, contact details |
+| Trainer | Name, contact details, app login |
 | Class type | Name, for example yoga or spin |
 | Class session | Location, class type, trainer, start, end, capacity |
 | Booking | Session, member, membership used, status (booked, cancelled, attended, no-show), time booked, cancelled and marked (latest only) |
 | Check-in | Card, location, time, result (allowed or denied), reader event ID |
+| Staff | Name, role (front desk, location manager or head office), location (empty for head office), app login |
 
 ## 3. Business rules (A)
 
@@ -36,10 +37,11 @@ PulseFit is a gym chain in Dubai with 8 locations. Members hold memberships (mon
 2. Monthly and yearly memberships include gym entry and unlimited classes. A booking uses one of these first, and a class pack only if there is none.
 3. A class pack is valid for the duration of its plan. It opens the door while it has classes left, or on the day of a booked class.
 4. A member can book only before the class starts, with a membership that is valid on the class date. A booking takes one class from a pack.
-5. A member can cancel only before the class starts, and the class returns to their pack. A no-show does not get it back.
+5. A member can cancel only before the class starts, and the class returns to their pack. A cancelled class can be booked again while it has free places; the old booking record is reused. A no-show does not get it back.
 6. The trainer marks attendance. A booking still unmarked after the class ends becomes a no-show.
 7. A member has at most one active card. A lost card is blocked before a new one is issued.
 8. Waiting lists and payment processing are out of scope.
+9. Everyone who logs in sees only what their job needs (5.4). A member books and cancels only through the booking functions.
 
 ## 4. The 8 questions the database must answer
 
@@ -67,7 +69,7 @@ PulseFit is a gym chain in Dubai with 8 locations. Members hold memberships (mon
 | Class sessions (A, worst case) | 240 per day | 8 locations × 30 classes |
 | Class places (A, worst case) | 7,200 per day | 240 sessions × 30 places |
 | Bookings (A, worst case) | 7,200 per day, about 2.6 million/year, plus cancelled ones | Every place filled |
-| Storage (A) | About 1 GB of check-ins per year, before indexes | 11 million rows × about 100 bytes |
+| Storage (A) | Check-ins about 4.4 GB per year with indexes; bookings about 1.0 GB; total about 5.4 GB | Rows × about 200 bytes × 2 for indexes: 11 million check-ins = 4.4 GB, 2.6 million bookings = 1.0 GB (200 bytes is a safe round number) |
 
 ### 5.2 Load and response time (A)
 
@@ -87,8 +89,22 @@ PulseFit is a gym chain in Dubai with 8 locations. Members hold memberships (mon
 | Expiry and churn reports | At most 1 day old |
 | Weekly check-in analytics | Refreshed every night, so at most 24 hours old |
 | Availability | 99.9% while gyms are open. If the database is unreachable, staff admit members by hand and readers send stored swipes later |
-| History | Raw check-ins kept for 2 years in PostgreSQL; nightly Parquet files and memberships kept longer |
-| Privacy | Contact details only for front desk and managers; trainers see roster names; analytics files hold no names or card numbers |
+| History | Raw check-ins kept for 2 years in PostgreSQL; the DuckDB copy of check-ins (no names, contact details or card numbers; a person key instead) and memberships kept longer |
+| Privacy | Contact details only for front desk and managers; trainers see roster names; analytics files hold no names, phone, email or card numbers. They hold person_key, a keyed hash (HMAC) of the member id that cannot be turned back into the member without a secret kept outside the file. The DuckDB file is opened by head office only (a file permission, not enforced by the database). The rest is enforced in the database, see 5.4 |
+
+### 5.4 Who may see and change what (A)
+
+Enforced in the database (row level security), so a bug in the app cannot show more than a person's job allows. People log in with Supabase Auth; the door reader and the nightly job are systems with their own roles.
+
+| Who | Sees | Changes |
+|---|---|---|
+| Member | Own member row, cards, memberships, bookings and check-ins; the whole timetable and trainer names | Books and cancels own classes, only through the booking functions |
+| Trainer | Roster of own classes (member names only, no phone or email); own trainer row | Marks attendance in own classes |
+| Front desk, location manager | All members and cards, with contact details; bookings and check-ins of own gym | Front desk: registers members, sells memberships, issues and blocks cards. Manager: schedules classes and sets capacity at own gym |
+| Head office | Memberships, bookings and check-ins of all gyms; no contact details | Plans and prices, locations, class types, staff |
+| Door reader, nightly job (systems) | Reader: no table access; it asks `door_check(card number)` and gets allowed or denied, so it sees no cards, memberships, bookings or names. Job: a view of check-ins with the location and person_key; no right on check_in, card or member | Reader stores every swipe; one sent again is stored once. Job: nothing |
+
+Limits we accept (A): the DuckDB file is protected by where it is stored, not by the database; whoever holds both the file and the secret key (the job, a database admin) could link a person_key to a member by trying member ids, and changing the key breaks the link to older history; counting by membership plan needs plan_id in the view, which is not built; the cards themselves are not in the copy, so questions about blocked cards are answered in PostgreSQL, and the card table keeps no block date or reason; front desk and managers see all members of every gym, not only their own; all readers share one role; a login that is both member and staff gets both sets of rights; the database owner adds trainers.
 
 ## 6. What must never happen
 
@@ -98,13 +114,15 @@ PulseFit is a gym chain in Dubai with 8 locations. Members hold memberships (mon
 4. A trainer is scheduled for two classes at the same time.
 5. The door automatically admits an expired membership or a blocked card.
 6. A recorded swipe is lost, or counted twice when a reader sends it again.
+7. A person sees or changes data their job does not allow, for example a trainer reading a member's phone or a member changing a pack.
 
 ## 7. What this means for the design
 
 | Requirement | Design consequence |
 |---|---|
-| Never overbook, never below zero | Book in one transaction that locks or conditionally updates the class and the pack, backed by constraints |
-| 11 million check-ins a year | Index by time, and by card and time; consider monthly partitions; a nightly export to Parquet files |
-| Weekly analytics up to 24 hours old | DuckDB on the nightly Parquet files is enough; real-time analytics is not needed |
+| Never overbook, never below zero | One transaction that conditionally updates the class and the pack, backed by constraints |
+| 11 million check-ins a year | Index by time, and by card and time; consider monthly partitions; a nightly copy of the last 7 days into DuckDB |
+| Analytics up to 24 hours old | DuckDB on a nightly copy of check-ins is enough; real-time analytics is not needed |
 | Readers send swipes again | A unique reader event ID |
-| About 1 read and under 1 write per second on average | PostgreSQL for all live data, DuckDB only for check-in analytics; compare the options in the ADR |
+| Access by job (5.4) | Row level security on every table, a view for the columns a policy cannot hide, booking through functions, own roles for the door reader and the job (`D2_3_rls.sql`) |
+| About 1 read a second | PostgreSQL for all live data, DuckDB only for check-in analytics; compare the options in the ADR |
