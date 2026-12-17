@@ -1,6 +1,6 @@
 # ADR-2: Make the last place and the class pack safe with one conditional UPDATE in PostgreSQL
 
-Status: DRAFT for Checkpoint 2 (15 Dec), updated 16 Dec for row level security. Measured on a local PostgreSQL 16 with the project's `schema.sql`, `seed.sql` and `rls.sql`; not yet repeated on the hosted database (see "To measure").
+Status: DRAFT for Checkpoint 2 (15 Dec), updated 16 Dec for row level security. Measured on a local PostgreSQL 16 with the project's `D2_1_schema.sql`, `D3_1_seed.sql` and `D2_3_rls.sql`; not yet repeated on the hosted database (see "To measure").
 
 ## Context
 
@@ -54,7 +54,7 @@ What this shows:
 
 ### Repeat through the booking function with row level security (16 Dec)
 
-After row level security was added (D1 section 5.4), a member has no right to change `class_session` or `membership`, so option 1 now runs inside two functions that belong to the table owner: `book_class(class_session_id, membership_id)` and `cancel_booking(booking_id)` (in `rls.sql`). The function finds the member from the login (`auth.uid()`), so a member cannot book for someone else or use someone else's pack. The three statements are the same. Same test as above, as a logged-in member (`python3 run.py 5 F`, results in `tests/booking_race/results_16dec_rls.jsonl`):
+After row level security was added (D1 section 5.4), a member has no right to change `class_session` or `membership`, so option 1 now runs inside two functions that belong to the table owner: `book_class(class_session_id, membership_id)` and `cancel_booking(booking_id)` (in `D2_3_rls.sql`). The function finds the member from the login (`auth.uid()`), so a member cannot book for someone else or use someone else's pack. The three statements are the same. Same test as above, as a logged-in member (`python3 D4_run.py 5 F`, results in `tests/booking_race/D4_results_16dec_rls.jsonl`):
 
 | Test | Result |
 |---|---|
@@ -62,8 +62,8 @@ After row level security was added (D1 section 5.4), a member has no right to ch
 | One member, pack with 1 class, 20 classes at once, 5 runs | 1 booking, pack at 0 every run |
 | Same booking sent 10 times at once, 5 runs | 1 booking, 9 refused as already booked |
 | 150 attempts at 50 per second, 2 runs | 30 bookings, 95th percentile 2 ms |
-| `cancel_rebook.py` with `PF_VARIANT=F` | Pack back to 3 after cancel and 2 after rebook; 1 free place and 6 attempts gave 1 booking; 20 rounds of a cancel racing 10 bookings on a full class gave 0 bad rounds and 0 counter mismatches |
-| `tests/rls/rls_test.sql` | 44 checks pass, including: a full class, an empty pack, a second booking, another member's pack and another member's booking are all refused with their own error code (PF001 to PF006) and change nothing |
+| `D4_cancel_rebook.py` with `PF_VARIANT=F` | Pack back to 3 after cancel and 2 after rebook; 1 free place and 6 attempts gave 1 booking; 20 rounds of a cancel racing 10 bookings on a full class gave 0 bad rounds and 0 counter mismatches |
+| `tests/rls/D2_4_rls_test.sql` | 44 checks pass, including: a full class, an empty pack, a second booking, another member's pack and another member's booking are all refused with their own error code (PF001 to PF006) and change nothing |
 
 The function adds no visible cost in this test (same range as option 1 before). Each refusal raises an error, which rolls back the whole call, so a refused booking cannot leave the counter or the pack changed.
 
@@ -102,11 +102,11 @@ Revisit this decision if:
 
 | What | Why |
 |---|---|
-| Repeat the 100-at-once test on the hosted database (Supabase), with `python3 run.py 5 F` | Our numbers are from a local database with no network delay. The test needs a role that can `SET ROLE authenticated` (the `postgres` user on Supabase can) |
+| Repeat the 100-at-once test on the hosted database (Supabase), with `python3 D4_run.py 5 F` | Our numbers are from a local database with no network delay. The test needs a role that can `SET ROLE authenticated` (the `postgres` user on Supabase can) |
 | Repeat the cancel and book-again tests on the hosted database | Local result only so far; payments and refunds are out of scope, but pack give-back must stay correct |
 | Run the daily counter check query on the seed data and after the tests | Proves the alert works |
 
-The test programs are in `tests/booking_race/` (`race.py`, `run.py` and `cancel_rebook.py`; needs `psycopg2`). Run them only on a test copy: they create and delete short test classes (5 minutes long, tomorrow after midnight, Dubai time) and change then restore `classes_left`. Set `PF_DSN` to your database, then run `python3 run.py 5 A,B,C,N`, then `python3 cancel_rebook.py`. For the version with row level security, apply `rls.sql` and `seed_rls_demo.sql` first, then run `python3 run.py 5 F` and `PF_VARIANT=F python3 cancel_rebook.py`; the test gives every member without a login a made-up one, so use a test copy.
+The test programs are in `tests/booking_race/` (`D4_race.py`, `D4_run.py` and `D4_cancel_rebook.py`; needs `psycopg2`). Run them only on a test copy: they create and delete short test classes (5 minutes long, tomorrow after midnight, Dubai time) and change then restore `classes_left`. Set `PF_DSN` to your database, then run `python3 D4_run.py 5 A,B,C,N`, then `python3 D4_cancel_rebook.py`. For the version with row level security, apply `D2_3_rls.sql` and `D3_2_seed_rls_demo.sql` first, then run `python3 D4_run.py 5 F` and `PF_VARIANT=F python3 D4_cancel_rebook.py`; the test gives every member without a login a made-up one, so use a test copy.
 
 The daily counter check (any row returned is an alert):
 

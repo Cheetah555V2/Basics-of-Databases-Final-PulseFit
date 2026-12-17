@@ -102,7 +102,7 @@ Enforced in the database (row level security), so a bug in the app cannot show m
 | Trainer | Roster of own classes (member names only, no phone or email); own trainer row | Marks attendance in own classes |
 | Front desk, location manager | All members and cards, with contact details; bookings and check-ins of own gym | Front desk: registers members, sells memberships, issues and blocks cards. Manager: schedules classes and sets capacity at own gym |
 | Head office | Memberships, bookings and check-ins of all gyms; no contact details | Plans and prices, locations, class types, staff |
-| Door reader, nightly job (systems) | Reader: cards, memberships and bookings to decide entry, no names. Job: a view of check-ins with the location and person_key; no right on check_in, card or member | Reader stores every swipe; one sent again is stored once. Job: nothing |
+| Door reader, nightly job (systems) | Reader: no table access; it asks `door_check(card number)` and gets allowed or denied, so it sees no cards, memberships, bookings or names. Job: a view of check-ins with the location and person_key; no right on check_in, card or member | Reader stores every swipe; one sent again is stored once. Job: nothing |
 
 Limits we accept (A): the DuckDB file is protected by where it is stored, not by the database; whoever holds both the file and the secret key (the job, a database admin) could link a person_key to a member by trying member ids, and changing the key breaks the link to older history; counting by membership plan needs plan_id in the view, which is not built; the cards themselves are not in the copy, so questions about blocked cards are answered in PostgreSQL, and the card table keeps no block date or reason; front desk and managers see all members of every gym, not only their own; all readers share one role; a login that is both member and staff gets both sets of rights; the database owner adds trainers.
 
@@ -124,5 +124,5 @@ Limits we accept (A): the DuckDB file is protected by where it is stored, not by
 | 11 million check-ins a year | Index by time, and by card and time; consider monthly partitions; a nightly copy of the last 7 days into DuckDB |
 | Analytics up to 24 hours old | DuckDB on a nightly copy of check-ins is enough; real-time analytics is not needed |
 | Readers send swipes again | A unique reader event ID |
-| Access by job (5.4) | Row level security on every table, a view for the columns a policy cannot hide, booking through functions, own roles for the door reader and the job (`rls.sql`) |
+| Access by job (5.4) | Row level security on every table, a view for the columns a policy cannot hide, booking through functions, own roles for the door reader and the job (`D2_3_rls.sql`) |
 | About 1 read a second | PostgreSQL for all live data, DuckDB only for check-in analytics; compare the options in the ADR |

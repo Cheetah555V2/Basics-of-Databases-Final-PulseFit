@@ -1,9 +1,9 @@
 -- =====================================================================
--- rls.sql: who may see and change what (row level security) for PulseFit.
+-- D2_3_rls.sql: who may see and change what (row level security) for PulseFit.
 --
--- Run AFTER schema.sql, on Supabase (it uses auth.uid() and the roles
+-- Run AFTER D2_1_schema.sql, on Supabase (it uses auth.uid() and the roles
 -- anon and authenticated). To try it on a plain PostgreSQL, run
--- tests/rls/auth_stub.sql first. Safe to run again.
+-- tests/rls/D2_2_auth_stub.sql first. Safe to run again.
 --
 -- The idea
 --   * Every logged-in person (member, trainer, staff) is the same database
@@ -65,7 +65,7 @@ CREATE OR REPLACE FUNCTION pulsefit.my_staff_location() RETURNS int
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pulsefit, pg_temp AS
 $$ SELECT location_id FROM pulsefit.staff WHERE auth_user_id = (SELECT auth.uid()) $$;
 
--- The two triggers of schema.sql lock the plan row (FOR SHARE) and read
+-- The two triggers of D2_1_schema.sql lock the plan row (FOR SHARE) and read
 -- membership. Front desk has no right to do that, so they run as the owner.
 ALTER FUNCTION pulsefit.check_classes_left()  SECURITY DEFINER SET search_path = pulsefit, pg_temp;
 ALTER FUNCTION pulsefit.keep_sold_plan_type() SECURITY DEFINER SET search_path = pulsefit, pg_temp;
@@ -177,14 +177,49 @@ BEGIN
    WHERE membership.membership_id = v_membership AND p.plan_id = membership.plan_id AND p.plan_type = 'class_pack';
 END $$;
 
--- The door reader stores a swipe through this function, not by writing the table.
--- A swipe sent again (same reader_event_id) is stored once; the answer says which happened.
-CREATE OR REPLACE FUNCTION pulsefit.record_swipe(p_card_id int, p_location_id int, p_swiped_at timestamptz,
+-- The door reader has NO table rights. It uses two functions only (D1 3.3, 3.7):
+--   door_check(card_number)  may this card enter now? Answers true or false, nothing else.
+--   record_swipe(...)        stores the swipe.
+-- The reader never sees a card id, a member id, a membership or a booking.
+--
+-- Rule: the card is active, and the member has a membership valid today that is
+-- monthly or yearly, or a class pack with classes left or a booked class today.
+-- A blocked card, an unknown card and an expired membership all answer false.
+DROP FUNCTION IF EXISTS pulsefit.record_swipe(int, int, timestamptz, text, uuid);   -- the old signature
+
+CREATE OR REPLACE FUNCTION pulsefit.door_check(p_card_number text)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pulsefit, pg_temp AS $$
+  WITH today AS (SELECT (now() AT TIME ZONE 'Asia/Dubai')::date AS d)
+  SELECT EXISTS (
+    SELECT 1
+      FROM card c
+      JOIN membership m       ON m.member_id = c.member_id
+      JOIN membership_plan p  ON p.plan_id = m.plan_id, today
+     WHERE c.card_number = p_card_number AND c.status = 'active'
+       AND m.starts_on <= today.d AND m.ends_on >= today.d
+       AND (   p.plan_type <> 'class_pack'
+            OR m.classes_left > 0
+            OR EXISTS (SELECT 1 FROM booking b JOIN class_session s ON s.class_session_id = b.class_session_id
+                        WHERE b.member_id = c.member_id AND b.status IN ('booked', 'attended')
+                          AND (s.starts_at AT TIME ZONE 'Asia/Dubai')::date = today.d))
+  )
+$$;
+
+-- A swipe sent again (same reader_event_id) is stored once: true = stored, false = already stored.
+-- NULL = no such card, so nothing could be stored (check_in needs a card).
+-- The reader says the result because a reader that was offline sends swipes days later,
+-- after staff let the member in by hand.
+CREATE OR REPLACE FUNCTION pulsefit.record_swipe(p_card_number text, p_location_id int, p_swiped_at timestamptz,
                                                  p_result text, p_reader_event_id uuid)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pulsefit, pg_temp AS $$
+DECLARE v_card int;
 BEGIN
+  SELECT card_id INTO v_card FROM card WHERE card_number = p_card_number;
+  IF v_card IS NULL THEN
+    RETURN NULL;
+  END IF;
   INSERT INTO check_in (card_id, location_id, swiped_at, result, reader_event_id)
-  VALUES (p_card_id, p_location_id, p_swiped_at, p_result, p_reader_event_id)
+  VALUES (v_card, p_location_id, p_swiped_at, p_result, p_reader_event_id)
   ON CONFLICT (reader_event_id) DO NOTHING;
   RETURN FOUND;
 END $$;
@@ -216,16 +251,8 @@ GRANT EXECUTE ON FUNCTION pulsefit.my_member_id(), pulsefit.my_trainer_id(), pul
                           pulsefit.my_staff_location(), pulsefit.book_class(int, int), pulsefit.cancel_booking(bigint)
   TO authenticated;
 
--- Door reader: decide who may enter, and write every swipe.
-GRANT SELECT (card_id, member_id, card_number, status) ON pulsefit.card TO door_reader;
-GRANT SELECT (membership_id, member_id, plan_id, starts_on, ends_on, classes_left) ON pulsefit.membership TO door_reader;
-GRANT SELECT (plan_id, plan_type) ON pulsefit.membership_plan TO door_reader;
-GRANT SELECT (class_session_id, location_id, starts_at, ends_at) ON pulsefit.class_session TO door_reader;
-GRANT SELECT (class_session_id, member_id, status) ON pulsefit.booking TO door_reader;
--- It has no right on check_in itself: it cannot read, change or insert there.
--- (INSERT ... ON CONFLICT DO NOTHING needs a SELECT policy too, which would show every
--- swipe id, so the write goes through record_swipe() instead.)
-GRANT EXECUTE ON FUNCTION pulsefit.record_swipe(int, int, timestamptz, text, uuid) TO door_reader;
+-- Door reader: no table, column or row rights at all. Two functions, nothing else.
+GRANT EXECUTE ON FUNCTION pulsefit.door_check(text), pulsefit.record_swipe(text, int, timestamptz, text, uuid) TO door_reader;
 
 -- Nightly DuckDB job (ADR-1, D1 5.3): it reads one view and has no right on check_in, card or member.
 -- person_key is an HMAC of member_id, so a card replaced mid-week keeps the same key, and the job
@@ -267,7 +294,7 @@ CREATE POLICY class_type_read ON pulsefit.class_type FOR SELECT TO authenticated
 CREATE POLICY class_type_head_office ON pulsefit.class_type FOR ALL TO authenticated
   USING ((SELECT pulsefit.my_staff_role()) = 'head_office') WITH CHECK ((SELECT pulsefit.my_staff_role()) = 'head_office');
 
-CREATE POLICY plan_read ON pulsefit.membership_plan FOR SELECT TO authenticated, door_reader USING (true);
+CREATE POLICY plan_read ON pulsefit.membership_plan FOR SELECT TO authenticated USING (true);
 CREATE POLICY plan_head_office ON pulsefit.membership_plan FOR ALL TO authenticated
   USING ((SELECT pulsefit.my_staff_role()) = 'head_office') WITH CHECK ((SELECT pulsefit.my_staff_role()) = 'head_office');
 
@@ -284,11 +311,10 @@ CREATE POLICY trainer_read ON pulsefit.trainer FOR SELECT TO authenticated
   USING (trainer_id = (SELECT pulsefit.my_trainer_id())
          OR (SELECT pulsefit.my_staff_role()) IN ('front_desk', 'location_manager'));
 
--- Cards: front desk issues and blocks them. The door reader reads them.
+-- Cards: front desk issues and blocks them.
 CREATE POLICY card_read ON pulsefit.card FOR SELECT TO authenticated
   USING (member_id = (SELECT pulsefit.my_member_id())
          OR (SELECT pulsefit.my_staff_role()) IN ('front_desk', 'location_manager'));
-CREATE POLICY card_read_door ON pulsefit.card FOR SELECT TO door_reader USING (true);
 CREATE POLICY card_insert ON pulsefit.card FOR INSERT TO authenticated
   WITH CHECK ((SELECT pulsefit.my_staff_role()) = 'front_desk');
 CREATE POLICY card_update ON pulsefit.card FOR UPDATE TO authenticated
@@ -298,7 +324,6 @@ CREATE POLICY card_update ON pulsefit.card FOR UPDATE TO authenticated
 CREATE POLICY membership_read ON pulsefit.membership FOR SELECT TO authenticated
   USING (member_id = (SELECT pulsefit.my_member_id())
          OR (SELECT pulsefit.my_staff_role()) IN ('front_desk', 'location_manager', 'head_office'));
-CREATE POLICY membership_read_door ON pulsefit.membership FOR SELECT TO door_reader USING (true);
 CREATE POLICY membership_insert ON pulsefit.membership FOR INSERT TO authenticated
   WITH CHECK ((SELECT pulsefit.my_staff_role()) = 'front_desk');
 
@@ -309,7 +334,6 @@ CREATE POLICY staff_head_office ON pulsefit.staff FOR ALL TO authenticated
 
 -- Classes: everyone logged in sees the timetable; a location manager changes their own gym's.
 CREATE POLICY session_read ON pulsefit.class_session FOR SELECT TO authenticated USING (true);
-CREATE POLICY session_read_door ON pulsefit.class_session FOR SELECT TO door_reader USING (true);
 CREATE POLICY session_insert ON pulsefit.class_session FOR INSERT TO authenticated
   WITH CHECK ((SELECT pulsefit.my_staff_role()) = 'location_manager' AND location_id = (SELECT pulsefit.my_staff_location()));
 CREATE POLICY session_update ON pulsefit.class_session FOR UPDATE TO authenticated
@@ -328,7 +352,6 @@ CREATE POLICY booking_read ON pulsefit.booking FOR SELECT TO authenticated
                        AND (s.trainer_id = (SELECT pulsefit.my_trainer_id())
                             OR ((SELECT pulsefit.my_staff_role()) IN ('front_desk', 'location_manager')
                                 AND s.location_id = (SELECT pulsefit.my_staff_location())))));
-CREATE POLICY booking_read_door ON pulsefit.booking FOR SELECT TO door_reader USING (true);
 CREATE POLICY booking_mark ON pulsefit.booking FOR UPDATE TO authenticated
   USING (status <> 'cancelled'
          AND EXISTS (SELECT 1 FROM pulsefit.class_session s

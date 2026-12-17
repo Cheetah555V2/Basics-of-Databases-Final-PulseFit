@@ -19,14 +19,14 @@ Project pulsefit {
   - membership.classes_left, so a CHECK can stop a pack going below zero.
   Both must change in the same transaction as the booking.
 
-  Not expressible in DBML, added by hand in schema.sql:
+  Not expressible in DBML, added by hand in D2_1_schema.sql:
   - One active card per member (partial unique index).
   - No overlapping classes for a trainer (EXCLUDE constraint; it also gives the index on
     trainer_id, so there is no separate unique index on (trainer_id, starts_at)).
   - classes_left is set only for class packs and never exceeds class_count (trigger).
   - Row level security, the roles door_reader and analytics_job, the views and the
-    functions book_class(), cancel_booking() and record_swipe(): all in rls.sql, which needs the
-    Supabase auth schema, so schema.sql still runs on an empty PostgreSQL.
+    functions book_class(), cancel_booking() and record_swipe(): all in D2_3_rls.sql, which needs the
+    Supabase auth schema, so D2_1_schema.sql still runs on an empty PostgreSQL.
 
   Access (see D1 section 1): staff holds the people who work at the gyms. Members,
   trainers and staff are linked to a login through auth_user_id.
@@ -45,7 +45,7 @@ Table pulsefit.member {
   phone varchar(16) [not null, unique, check: `phone ~ '^[+][1-9][0-9]{1,14}$'`, note: 'E.164']
   email text [not null, unique, check: `email = lower(email) and length(email) <= 254 and email ~ '^[^@ ]+@[^@ ]+[.][^@ ]+$'`]
   joined_on date [not null, default: `(now() at time zone 'Asia/Dubai')::date`]
-  auth_user_id uuid [null, unique, note: 'Supabase Auth user id (auth.users.id). No foreign key, so schema.sql also runs on plain PostgreSQL. Empty until the member gets an app login']
+  auth_user_id uuid [null, unique, note: 'Supabase Auth user id (auth.users.id). No foreign key, so D2_1_schema.sql also runs on plain PostgreSQL. Empty until the member gets an app login']
 }
 
 Table pulsefit.card {

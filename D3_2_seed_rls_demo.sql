@@ -1,6 +1,6 @@
 -- =====================================================================
--- seed_rls_demo.sql: demo logins for the row level security (rls.sql).
--- Run after seed.sql. Safe to run twice.
+-- D3_2_seed_rls_demo.sql: demo logins for the row level security (D2_3_rls.sql).
+-- Run after D3_1_seed.sql. Safe to run twice.
 --
 -- The uuids below are made up so that tests/rls works on any database.
 -- On Supabase, create the users in Authentication, then replace each uuid

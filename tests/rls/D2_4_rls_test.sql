@@ -1,8 +1,8 @@
 -- RLS test for PulseFit. Run from the project folder, on a test copy:
---   psql -d pf -f schema.sql -f seed.sql            (empty database; seed.sql prints a lot)
---   psql -d pf -f tests/rls/auth_stub.sql           (local PostgreSQL only; Supabase has auth already)
---   psql -d pf -f rls.sql -f seed_rls_demo.sql
---   psql -d pf -f tests/rls/rls_test.sql
+--   psql -d pf -f D2_1_schema.sql -f D3_1_seed.sql            (empty database; D3_1_seed.sql prints a lot)
+--   psql -d pf -f tests/rls/D2_2_auth_stub.sql           (local PostgreSQL only; Supabase has auth already)
+--   psql -d pf -f D2_3_rls.sql -f D3_2_seed_rls_demo.sql
+--   psql -d pf -f tests/rls/D2_4_rls_test.sql
 -- Every check prints PASS, or stops with the failed check. Each part runs in a
 -- transaction that is rolled back, so the data stays as it was.
 \set ON_ERROR_STOP on
@@ -10,7 +10,7 @@
 SET client_min_messages = notice;
 
 -- Expected numbers and ids, read as the table owner (RLS does not apply to the owner).
--- Member "1" below is whoever seed_rls_demo.sql linked to login a1 (a member with bookings and check-ins).
+-- Member "1" below is whoever D3_2_seed_rls_demo.sql linked to login a1 (a member with bookings and check-ins).
 SELECT set_config('pftest.m1', (SELECT member_id FROM pulsefit.member WHERE auth_user_id = 'a0000000-0000-0000-0000-0000000000a1')::text, false);
 SELECT set_config('pftest.e', json_build_object(
   'n_member',   (SELECT count(*) FROM pulsefit.member),
@@ -222,34 +222,56 @@ ROLLBACK;
 
 \echo '--- 8. door reader (a system)'
 BEGIN;
+DO $$
+DECLARE n int; ev uuid := gen_random_uuid(); t text; card_ok text; card_blocked text;
+BEGIN
+  -- test data, made as the owner: one card with a valid monthly or yearly membership, one blocked card
+  SELECT c.card_number INTO card_ok FROM pulsefit.card c
+   WHERE c.status = 'active'
+     AND EXISTS (SELECT 1 FROM pulsefit.membership m JOIN pulsefit.membership_plan p USING (plan_id)
+                  WHERE m.member_id = c.member_id AND p.plan_type <> 'class_pack'
+                    AND (now() AT TIME ZONE 'Asia/Dubai')::date BETWEEN m.starts_on AND m.ends_on)
+   ORDER BY c.card_id LIMIT 1;
+  SELECT card_number INTO card_blocked FROM pulsefit.card WHERE card_number <> card_ok ORDER BY card_id LIMIT 1;
+  UPDATE pulsefit.card SET status = 'blocked' WHERE card_number = card_blocked;
+  PERFORM set_config('pftest.ok_card', card_ok, true);
+  PERFORM set_config('pftest.blocked_card', card_blocked, true);
+END $$;
 SET LOCAL ROLE door_reader;
 DO $$
-DECLARE e json := current_setting('pftest.e')::json; n int; ev uuid := gen_random_uuid();
+DECLARE n int; ev uuid := gen_random_uuid(); t text;
+  card_ok text := current_setting('pftest.ok_card'); card_blocked text := current_setting('pftest.blocked_card');
 BEGIN
-  SELECT count(*) INTO n FROM pulsefit.card; ASSERT n = (e->>'n_card')::int, 'door reader cards: ' || n;
-  SELECT count(*) INTO n FROM pulsefit.membership; ASSERT n = (e->>'n_membership')::int, 'door reader memberships: ' || n;
-  RAISE NOTICE 'PASS door reader reads cards and memberships (to decide who may enter)';
-  BEGIN PERFORM count(*) FROM pulsefit.member; RAISE EXCEPTION 'door reader read member';
+  -- no right on any table
+  FOREACH t IN ARRAY ARRAY['card','membership','membership_plan','member','booking','class_session','check_in','trainer','staff','location'] LOOP
+    BEGIN EXECUTE format('SELECT count(*) FROM pulsefit.%I', t); RAISE EXCEPTION 'door reader read %', t;
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  END LOOP;
+  RAISE NOTICE 'PASS door reader has no right on any table (no cards, memberships, bookings, names)';
+  BEGIN UPDATE pulsefit.card SET status = 'active'; RAISE EXCEPTION 'door reader changed a card';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-  BEGIN PERFORM phone FROM pulsefit.card JOIN pulsefit.member USING (member_id); RAISE EXCEPTION 'door reader read phone';
-  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-  RAISE NOTICE 'PASS door reader cannot read names, phones or emails';
-  ASSERT pulsefit.record_swipe(1, 1, now(), 'allowed', ev) = true, 'first swipe not stored';
-  ASSERT pulsefit.record_swipe(1, 1, now(), 'allowed', ev) = false, 'a resent swipe was stored twice';
-  RESET ROLE;
-  SELECT count(*) INTO n FROM pulsefit.check_in WHERE reader_event_id = ev; ASSERT n = 1, 'swipe rows: ' || n;
-  SET LOCAL ROLE door_reader;
-  RAISE NOTICE 'PASS door reader stores a swipe through record_swipe(), and a resent swipe is stored once';
   BEGIN INSERT INTO pulsefit.check_in(card_id, location_id, swiped_at, result, reader_event_id) VALUES (1, 1, now(), 'allowed', gen_random_uuid());
         RAISE EXCEPTION 'door reader wrote the table directly';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-  BEGIN PERFORM count(*) FROM pulsefit.check_in; RAISE EXCEPTION 'door reader read check_in';
+  RAISE NOTICE 'PASS door reader cannot change cards or write check_in directly';
+  BEGIN PERFORM pulsefit.my_member_id(); RAISE EXCEPTION 'door reader called a helper';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-  BEGIN UPDATE pulsefit.check_in SET result = 'allowed'; RAISE EXCEPTION 'door reader updated check_in';
+  BEGIN PERFORM pulsefit.book_class(1, 1); RAISE EXCEPTION 'door reader booked';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-  BEGIN UPDATE pulsefit.card SET status = 'active'; RAISE EXCEPTION 'door reader changed a card';
-  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-  RAISE NOTICE 'PASS door reader can only add swipes, through the function: no table access to check_in, no card changes';
+  RAISE NOTICE 'PASS door reader can call only door_check() and record_swipe()';
+
+  ASSERT pulsefit.door_check('no-such-card') = false, 'unknown card admitted';
+  ASSERT pulsefit.door_check(card_blocked) = false, 'blocked card admitted';
+  RAISE NOTICE 'PASS door_check refuses an unknown card and a blocked card';
+  ASSERT pulsefit.door_check(card_ok) = true, 'valid monthly or yearly membership refused';
+  RAISE NOTICE 'PASS door_check admits an active card with a valid monthly or yearly membership';
+
+  ASSERT pulsefit.record_swipe(card_ok, 1, now(), 'allowed', ev) = true, 'first swipe not stored';
+  ASSERT pulsefit.record_swipe(card_ok, 1, now(), 'allowed', ev) = false, 'a resent swipe was stored twice';
+  ASSERT pulsefit.record_swipe('no-such-card', 1, now(), 'denied', gen_random_uuid()) IS NULL, 'swipe of an unknown card was stored';
+  RESET ROLE;
+  SELECT count(*) INTO n FROM pulsefit.check_in WHERE reader_event_id = ev; ASSERT n = 1, 'swipe rows: ' || n;
+  RAISE NOTICE 'PASS record_swipe() stores a swipe by card number, a resent swipe once, an unknown card not at all';
 END $$;
 ROLLBACK;
 

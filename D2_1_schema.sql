@@ -129,7 +129,7 @@ CREATE INDEX ON "pulsefit"."staff" ("location_id");
 
 COMMENT ON COLUMN "pulsefit"."member"."phone" IS 'E.164';
 
-COMMENT ON COLUMN "pulsefit"."member"."auth_user_id" IS 'Supabase Auth user id (auth.users.id). No foreign key, so schema.sql also runs on plain PostgreSQL. Empty until the member gets an app login';
+COMMENT ON COLUMN "pulsefit"."member"."auth_user_id" IS 'Supabase Auth user id (auth.users.id). No foreign key, so D2_1_schema.sql also runs on plain PostgreSQL. Empty until the member gets an app login';
 
 COMMENT ON COLUMN "pulsefit"."membership_plan"."currency_code" IS 'ISO 4217';
 
@@ -252,5 +252,5 @@ CREATE TRIGGER "plan_type_fixed_once_sold"
 
 -- =====================================================================
 -- Row level security is NOT in this file. It needs the Supabase auth
--- schema (auth.uid()), so it lives in rls.sql. Run rls.sql after this file.
+-- schema (auth.uid()), so it lives in D2_3_rls.sql. Run D2_3_rls.sql after this file.
 -- =====================================================================

@@ -1,8 +1,8 @@
-# Cancel and rebook checks for ADR-2. Run on a test copy only. Usage: PF_DSN=... python3 cancel_rebook.py
+# Cancel and rebook checks for ADR-2. Run on a test copy only. Usage: PF_DSN=... python3 D4_cancel_rebook.py
 import sys, os
 HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,HERE)
-# reuse the setup part of run.py (helpers and member pools); the scenario runner at the end is skipped
-exec(open(os.path.join(HERE,'run.py')).read().split("import random\nrandom.seed(7)")[0])
+# reuse the setup part of D4_run.py (helpers and member pools); the scenario runner at the end is skipped
+exec(open(os.path.join(HERE,'D4_run.py')).read().split("import random\nrandom.seed(7)")[0])
 import random
 random.seed(3)
 V=os.environ.get('PF_VARIANT','A')   # A: plain SQL as the owner; F: book_class() and cancel_booking() as a logged-in member
