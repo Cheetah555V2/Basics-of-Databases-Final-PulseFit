@@ -54,6 +54,16 @@ How to read this file
 
 ---
 
-## Entries from the other team member (5 and later)
+## 5. pgbench options and a wrong check count in the slides (17 Dec)
+
+- **Prompt:** "Rerun the D4 booking race test on the current schema, without installing anything new" and "Check that the slides are correct and complete".
+- **What the AI said before:** (a) it wrote the pgbench script with `--continue-on-error`, so refused bookings would not stop a client; (b) it counted "47 checks" for the RLS tests and the slides used that number.
+- **What was wrong:** (a) pgbench 17 has no such option, and the setup script failed when run a second time (the trainer exclusion constraint rejected the class that already existed). The first two-session script also failed with `permission denied for table race_session`. (b) The 47 included the summary line "ALL RLS CHECKS PASSED"; the saved result has 46 PASS lines.
+- **How we checked:** ran every script and read the errors; counted PASS lines in the result file; compared each slide with the repo files.
+- **Fix:** a wrapper function `race_try()` logs each refused booking, the setup deletes the earlier test class first, and the session scripts read their ids before switching role. Final runs: 5 of 5 gave 30 booked and 70 refused, one pack with 1 class left gave 1 booking in 5 of 5 runs. Slide 11 now says 46 (commits `b0b4400` and the slide edit).
+
+---
+
+## Entries from the other team member (6 and later)
 
 Waiting for the other team member to add their entries. Use the same format as entries 1 to 4: the real prompt, what the AI answered, what was wrong, how it was checked, the fix. Please include the real prompt text and name the files or commits that show the check. Do not add an entry you cannot back with a file, a test or a commit.
