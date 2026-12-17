@@ -21,10 +21,11 @@ Project pulsefit {
 
   Not expressible in DBML, added by hand in D2_1_schema.sql:
   - One active card per member (partial unique index).
-  - No overlapping classes for a trainer (EXCLUDE constraint).
+  - No overlapping classes for a trainer (EXCLUDE constraint; it also gives the index on
+    trainer_id, so there is no separate unique index on (trainer_id, starts_at)).
   - classes_left is set only for class packs and never exceeds class_count (trigger).
   - Row level security, the roles door_reader and analytics_job, the views and the
-    functions book_class() and cancel_booking(): all in D2_3_rls.sql, which needs the
+    functions book_class(), cancel_booking() and record_swipe(): all in D2_3_rls.sql, which needs the
     Supabase auth schema, so D2_1_schema.sql still runs on an empty PostgreSQL.
 
   Access (see D1 section 1): staff holds the people who work at the gyms. Members,
@@ -123,7 +124,6 @@ Table pulsefit.class_session {
   }
 
   indexes {
-    (trainer_id, starts_at) [unique]
     (location_id, starts_at)
     starts_at
   }
@@ -173,7 +173,7 @@ Table pulsefit.staff {
   auth_user_id uuid [not null, unique, note: 'Supabase Auth user id (auth.users.id); see member.auth_user_id']
   full_name text [not null]
   role text [not null, check: `role in ('front_desk', 'location_manager', 'head_office')`]
-  location_id int [null, ref: >? pulsefit.location.location_id, note: 'The gym a front desk or location manager works at; empty for head office, who see all gyms']
+  location_id int [null, ref: > pulsefit.location.location_id, note: 'The gym a front desk or location manager works at; empty for head office, who see all gyms']
 
   checks {
     `(role = 'head_office') = (location_id is null)` [name: 'staff_location_by_role']

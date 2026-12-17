@@ -41,7 +41,7 @@ We also ran a **naive** version (read, decide in code, write back, no lock).
 - The naive version overbooked in all 3 runs: both transactions read the same old counter and wrote the same new one, so the CHECK never fired. Only the unique index stopped the duplicate booking.
 - At 50 attempts a second every option answered in 2 to 5 ms.
 - Cancel and book again (option 1): pack back to 3 after cancel, 2 after rebook; 20 rounds of a cancel racing 10 bookings on a full class never gave more than 1 new booking, and `booked_count` always matched the booking rows.
-- With row level security (16 Dec) the same three statements run inside `book_class()` and `cancel_booking()`, which find the member from `auth.uid()`. Same test as a logged-in member: 30 bookings in every run, 0 retries, 95th percentile 81 to 201 ms; `D2_4_rls_test.sql` passes, and a full class, an empty pack or another member's booking is refused with its own code (PF001 to PF007) and changes nothing.
+- With row level security (16 Dec) the same three statements run inside `book_class()` and `cancel_booking()`, which find the member from `auth.uid()`. Same test as a logged-in member: 30 bookings in every run, 0 retries, 95th percentile 81 to 201 ms; `D2_4_rls_test.sql` passes (46 checks, saved in `D2_rls_test_results_16dec.txt`), and a full class, an empty pack or another member's booking is refused with its own code (PF001 to PF007) and changes nothing.
 
 ## Decision
 

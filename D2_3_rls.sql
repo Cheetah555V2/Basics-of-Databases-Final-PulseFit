@@ -254,8 +254,21 @@ GRANT EXECUTE ON FUNCTION pulsefit.my_member_id(), pulsefit.my_trainer_id(), pul
 -- Door reader: no table, column or row rights at all. Two functions, nothing else.
 GRANT EXECUTE ON FUNCTION pulsefit.door_check(text), pulsefit.record_swipe(text, int, timestamptz, text, uuid) TO door_reader;
 
--- Nightly DuckDB job: check-ins with no card number and no name (ADR-1).
-GRANT SELECT (check_in_id, location_id, swiped_at, result, reader_event_id) ON pulsefit.check_in TO analytics_job;
+-- Nightly DuckDB job (ADR-1, D1 5.3): it reads one view and has no right on check_in, card or member.
+-- person_key is an HMAC of member_id, so a card replaced mid-week keeps the same key, and the job
+-- never sees card_id, a name or a phone number. The key is NOT in the database: the job sets it for
+-- its session (SET pulsefit.person_key = '...') from a secret kept outside the DuckDB file. If it is
+-- not set, the view fails instead of returning rows. Plain hashing would not do: member ids are small
+-- numbers, so anyone could try them all. Like the other views here, it runs with the owner's rights.
+-- The DuckDB file itself is opened by head office only (a file permission, outside the database).
+-- Not built: plan_id (counts per membership plan).
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE OR REPLACE VIEW pulsefit.check_in_for_job AS
+SELECT c.check_in_id, c.location_id, c.swiped_at, c.result, c.reader_event_id,
+       encode(hmac(k.member_id::text, current_setting('pulsefit.person_key'), 'sha256'), 'hex') AS person_key
+FROM pulsefit.check_in c
+JOIN pulsefit.card k ON k.card_id = c.card_id;
+GRANT SELECT ON pulsefit.check_in_for_job TO analytics_job;
 GRANT SELECT (location_id, name) ON pulsefit.location TO analytics_job;
 
 -- 7. Policies. my_*() are wrapped in (SELECT ...) so each is evaluated once per query.
@@ -345,12 +358,11 @@ CREATE POLICY booking_mark ON pulsefit.booking FOR UPDATE TO authenticated
                       WHERE s.class_session_id = booking.class_session_id AND s.trainer_id = (SELECT pulsefit.my_trainer_id())))
   WITH CHECK (status IN ('attended', 'no_show'));
 
--- Check-ins: the member's own; staff of that gym; head office all. The reader writes (record_swipe), the job reads.
+-- Check-ins: the member's own; staff of that gym; head office all. The reader writes (record_swipe); the job reads the view check_in_for_job.
 CREATE POLICY checkin_read ON pulsefit.check_in FOR SELECT TO authenticated
   USING (card_id IN (SELECT card_id FROM pulsefit.card WHERE member_id = (SELECT pulsefit.my_member_id()))
          OR (SELECT pulsefit.my_staff_role()) = 'head_office'
          OR ((SELECT pulsefit.my_staff_role()) IN ('front_desk', 'location_manager')
              AND location_id = (SELECT pulsefit.my_staff_location())));
-CREATE POLICY checkin_read_job ON pulsefit.check_in FOR SELECT TO analytics_job USING (true);
 
 COMMIT;
