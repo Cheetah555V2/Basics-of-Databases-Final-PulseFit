@@ -1,8 +1,8 @@
 -- RLS test for PulseFit. Run from the project folder, on a test copy:
---   psql -d pf -f schema.sql -f seed.sql            (empty database; seed.sql prints a lot)
---   psql -d pf -f tests/rls/auth_stub.sql           (local PostgreSQL only; Supabase has auth already)
---   psql -d pf -f rls.sql -f seed_rls_demo.sql
---   psql -d pf -f tests/rls/rls_test.sql
+--   psql -d pf -f D2_1_schema.sql -f D3_1_seed.sql            (empty database; D3_1_seed.sql prints a lot)
+--   psql -d pf -f tests/rls/D2_2_auth_stub.sql           (local PostgreSQL only; Supabase has auth already)
+--   psql -d pf -f D2_3_rls.sql -f D3_2_seed_rls_demo.sql
+--   psql -d pf -f tests/rls/D2_4_rls_test.sql
 -- Every check prints PASS, or stops with the failed check. Each part runs in a
 -- transaction that is rolled back, so the data stays as it was.
 \set ON_ERROR_STOP on
@@ -10,7 +10,7 @@
 SET client_min_messages = notice;
 
 -- Expected numbers and ids, read as the table owner (RLS does not apply to the owner).
--- Member "1" below is whoever seed_rls_demo.sql linked to login a1 (a member with bookings and check-ins).
+-- Member "1" below is whoever D3_2_seed_rls_demo.sql linked to login a1 (a member with bookings and check-ins).
 SELECT set_config('pftest.m1', (SELECT member_id FROM pulsefit.member WHERE auth_user_id = 'a0000000-0000-0000-0000-0000000000a1')::text, false);
 SELECT set_config('pftest.e', json_build_object(
   'n_member',   (SELECT count(*) FROM pulsefit.member),

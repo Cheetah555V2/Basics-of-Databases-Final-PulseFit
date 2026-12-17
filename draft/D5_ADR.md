@@ -38,7 +38,7 @@ Two facts shape the decision. First, readers store swipes when the database is u
 
 PostgreSQL stays the single source of truth, in 3NF, with every business rule enforced there. DuckDB holds a read-only analytics copy of check-ins in a wide table `check_in_wide` (one row per swipe, with location name, Dubai date and hour already filled in), kept in a DuckDB file.
 
-Every night a job attaches PostgreSQL in read-only mode, reads the last 7 days of `check_in`, and inserts only the rows whose `reader_event_id` is not yet in `check_in_wide`. The table has no names and no card numbers. The job connects as the database role `analytics_job` (`rls.sql`), which can read only the columns of `check_in` it needs and the location name: it has no right on `card_id`, so even a bug cannot copy a card number into the DuckDB file.
+Every night a job attaches PostgreSQL in read-only mode, reads the last 7 days of `check_in`, and inserts only the rows whose `reader_event_id` is not yet in `check_in_wide`. The table has no names and no card numbers. The job connects as the database role `analytics_job` (`D2_3_rls.sql`), which can read only the columns of `check_in` it needs and the location name: it has no right on `card_id`, so even a bug cannot copy a card number into the DuckDB file.
 
 Why these choices:
 - **Compare on `reader_event_id`, not "id greater than the last one".** Ids are handed out at insert but become visible at commit, possibly in another order, so a "greater than the highest id" rule can skip a row for good. Asking "is this row already loaded?" cannot skip a late row, and running the job twice adds nothing.
@@ -80,7 +80,7 @@ Revisit this decision if:
 
 ## Decision list (S12 Step 2)
 
-Every place where we chose something. ADR-1 is the twist (this file); ADR-2 is the critical write (`D5_ADR2.md`). The rest are short decisions with their reason.
+Every place where we chose something. ADR-1 is the twist (this file); ADR-2 is the critical write (`D5_ADR_2.md`). The rest are short decisions with their reason.
 
 | # | Decision | What we chose | Why (number) | Where |
 |---|---|---|---|---|
@@ -89,4 +89,4 @@ Every place where we chose something. ADR-1 is the twist (this file); ADR-2 is t
 | 3 | Managed or self-hosted | Managed PostgreSQL (Supabase for the project) | A team of students has nobody to run backups or upgrades; a 5-minute RPO needs point-in-time recovery, which the managed service sells. The Free plan used for the project has no backups, so the project is not at the RPO of the real design | Not a separate ADR; RPO in ADR-1 context |
 | 4 | What we cache | Nothing | All reads together average about 1 per second (peak 50), and PostgreSQL answers the free-places list well inside the 5 seconds D1 allows; a cache would add a second copy that can be wrong | Not a separate ADR |
 | 5 | What we keep and delete | Raw check-ins 2 years in PostgreSQL; the DuckDB copy (no personal data) longer. Monthly partitions: not decided | About 4.4 GB of check-ins a year with indexes, so the table stays small enough for now; revisit partitions if size passes the 5.4 GB estimate by a clear margin (trigger in ADR-1) | ADR-1 |
-| 6 | Who may see and change what | Row level security in PostgreSQL (policies by login), a view for the trainer roster, booking through functions, own roles for the door reader and the nightly job | D1 section 5.4: contact details only for front desk and managers; a member must not change a class counter or a pack. The booking function is ADR-2 | `rls.sql`, `tests/rls/rls_test.sql` |
+| 6 | Who may see and change what | Row level security in PostgreSQL (policies by login), a view for the trainer roster, booking through functions, own roles for the door reader and the nightly job | D1 section 5.4: contact details only for front desk and managers; a member must not change a class counter or a pack. The booking function is ADR-2 | `D2_3_rls.sql`, `tests/rls/D2_4_rls_test.sql` |

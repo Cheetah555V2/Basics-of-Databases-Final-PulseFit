@@ -1,4 +1,4 @@
--- Link logins to people and add the staff table (needed by rls.sql).
+-- Link logins to people and add the staff table (needed by D2_3_rls.sql).
 -- member and trainer get a nullable auth_user_id: no table rewrite.
 -- UNIQUE builds an index, so run it in a quiet moment on a big table.
 BEGIN;
@@ -17,10 +17,10 @@ CREATE TABLE IF NOT EXISTS pulsefit.staff (
 );
 CREATE INDEX IF NOT EXISTS staff_location_id_idx ON pulsefit.staff (location_id);
 
-COMMENT ON COLUMN pulsefit.member.auth_user_id  IS 'Supabase Auth user id (auth.users.id). No foreign key, so schema.sql also runs on plain PostgreSQL. Empty until the member gets an app login';
+COMMENT ON COLUMN pulsefit.member.auth_user_id  IS 'Supabase Auth user id (auth.users.id). No foreign key, so D2_1_schema.sql also runs on plain PostgreSQL. Empty until the member gets an app login';
 COMMENT ON COLUMN pulsefit.trainer.auth_user_id IS 'Supabase Auth user id (auth.users.id); see member.auth_user_id';
 COMMENT ON COLUMN pulsefit.staff.auth_user_id   IS 'Supabase Auth user id (auth.users.id); see member.auth_user_id';
 COMMENT ON COLUMN pulsefit.staff.location_id    IS 'The gym a front desk or location manager works at; empty for head office, who see all gyms';
 
 COMMIT;
--- Then run rls.sql (it can be run again at any time).
+-- Then run D2_3_rls.sql (it can be run again at any time).

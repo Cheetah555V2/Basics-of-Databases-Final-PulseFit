@@ -1,5 +1,5 @@
--- perf/00_scale_check_in.sql : grow check_in to about 11 million rows (one year at 30,000 a day, D1 5.1)
--- Run on a TEST COPY after schema.sql + seed.sql. It first drops the two secondary indexes, so
+-- perf/D3_4_scale_check_in.sql : grow check_in to about 11 million rows (one year at 30,000 a day, D1 5.1)
+-- Run on a TEST COPY after D2_1_schema.sql + D3_1_seed.sql. It first drops the two secondary indexes, so
 -- the "before" plans have none; 02_after.sql builds them again. Takes a few minutes.
 \timing on
 DROP INDEX IF EXISTS pulsefit.check_in_swiped_at_idx;

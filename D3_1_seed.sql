@@ -1,7 +1,7 @@
 -- =====================================================================
--- seed.sql : PulseFit realistic test data for D3
+-- D3_1_seed.sql : PulseFit realistic test data for D3
 --
--- Run AFTER schema.sql on the same database (psql -f seed.sql, or the
+-- Run AFTER D2_1_schema.sql on the same database (psql -f D3_1_seed.sql, or the
 -- DBeaver "Execute script" button, Alt+X). Safe to run again: it empties
 -- the pulsefit tables first and then refills them, all in one transaction.
 --
@@ -19,7 +19,7 @@
 -- (19:30 Dubai), today's list is empty. Test it with a time earlier in
 -- the day, or change the slot times below.
 --
--- Rules the data follows (the same ones as D1 and schema.sql):
+-- Rules the data follows (the same ones as D1 and D2_1_schema.sql):
 --   * A booking uses a membership of the same member, valid on class day.
 --   * Class packs never go below zero. A cancelled booking returns the
 --     class; a no-show does not.

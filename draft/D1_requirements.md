@@ -124,5 +124,5 @@ Limits we accept (A): all readers share one role; a login that is both member an
 | 11 million check-ins a year | Index by time, and by card and time; consider monthly partitions; a nightly copy of the last 7 days into DuckDB |
 | Analytics up to 24 hours old | DuckDB on a nightly copy of check-ins is enough; real-time analytics is not needed |
 | Readers send swipes again | A unique reader event ID |
-| Access by job (5.4) | Row level security on every table, a view for the columns a policy cannot hide, booking through functions, own roles for the door reader and the job (`rls.sql`) |
+| Access by job (5.4) | Row level security on every table, a view for the columns a policy cannot hide, booking through functions, own roles for the door reader and the job (`D2_3_rls.sql`) |
 | About 1 read a second | PostgreSQL for all live data, DuckDB only for check-in analytics; compare the options in the ADR |

@@ -1,6 +1,6 @@
--- perf/02_stage_indexes.sql : index stages for check_in. Usage: psql -v stage=none|schema|proposed -f ...
+-- perf/D3_6_stage_indexes.sql : index stages for check_in. Usage: psql -v stage=none|schema|proposed -f ...
 -- none     = primary key and unique reader_event_id only (the "before")
--- schema   = the two indexes schema.sql already has: (swiped_at) and (card_id, swiped_at)
+-- schema   = the two indexes D2_1_schema.sql already has: (swiped_at) and (card_id, swiped_at)
 -- proposed = schema's (card_id, swiped_at) plus a partial covering index for Q5 instead of (swiped_at)
 DROP INDEX IF EXISTS pulsefit.check_in_swiped_at_idx;
 DROP INDEX IF EXISTS pulsefit.check_in_card_id_swiped_at_idx;

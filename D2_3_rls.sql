@@ -1,9 +1,9 @@
 -- =====================================================================
--- rls.sql: who may see and change what (row level security) for PulseFit.
+-- D2_3_rls.sql: who may see and change what (row level security) for PulseFit.
 --
--- Run AFTER schema.sql, on Supabase (it uses auth.uid() and the roles
+-- Run AFTER D2_1_schema.sql, on Supabase (it uses auth.uid() and the roles
 -- anon and authenticated). To try it on a plain PostgreSQL, run
--- tests/rls/auth_stub.sql first. Safe to run again.
+-- tests/rls/D2_2_auth_stub.sql first. Safe to run again.
 --
 -- The idea
 --   * Every logged-in person (member, trainer, staff) is the same database
@@ -65,7 +65,7 @@ CREATE OR REPLACE FUNCTION pulsefit.my_staff_location() RETURNS int
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pulsefit, pg_temp AS
 $$ SELECT location_id FROM pulsefit.staff WHERE auth_user_id = (SELECT auth.uid()) $$;
 
--- The two triggers of schema.sql lock the plan row (FOR SHARE) and read
+-- The two triggers of D2_1_schema.sql lock the plan row (FOR SHARE) and read
 -- membership. Front desk has no right to do that, so they run as the owner.
 ALTER FUNCTION pulsefit.check_classes_left()  SECURITY DEFINER SET search_path = pulsefit, pg_temp;
 ALTER FUNCTION pulsefit.keep_sold_plan_type() SECURITY DEFINER SET search_path = pulsefit, pg_temp;

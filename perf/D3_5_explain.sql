@@ -1,5 +1,5 @@
--- perf/01_explain.sql : EXPLAIN (ANALYZE, BUFFERS) of the two most important queries.
--- Run it three times, once per stage (see run_perf.sh): the stage only changes which indexes exist.
+-- perf/D3_5_explain.sql : EXPLAIN (ANALYZE, BUFFERS) of the two most important queries.
+-- Run it three times, once per stage (see D3_run_perf.sh): the stage only changes which indexes exist.
 -- Q5 = peak check-in hours (D1 Q5; the weekly analytics and the biggest scan).
 -- Q2 = a member's last 30 days (D1 Q2; the app screen, runs for 20% of members a day, must be under 500 ms).
 SET max_parallel_workers_per_gather = 0;   -- one worker, so before/after compare the index, not the CPU count

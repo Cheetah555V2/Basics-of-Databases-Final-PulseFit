@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from race import *
+from D4_race import *
 import collections
 cur.execute("""select m.member_id, ms.membership_id, pp.plan_type, ms.classes_left
  from member m join lateral (select * from membership x where x.member_id=m.member_id and x.starts_on<=%s and x.ends_on>=%s order by x.membership_id limit 1) ms on true
