@@ -102,7 +102,7 @@ Enforced in the database (row level security), so a bug in the app cannot show m
 | Trainer | Roster of own classes (member names only, no phone or email); own trainer row | Marks attendance in own classes |
 | Front desk, location manager | All members and cards, with contact details; bookings and check-ins of own gym | Front desk: registers members, sells memberships, issues and blocks cards. Manager: schedules classes and sets capacity at own gym |
 | Head office | Memberships, bookings and check-ins of all gyms; no contact details | Plans and prices, locations, class types, staff |
-| Door reader, nightly job (systems) | Reader: cards, memberships and bookings to decide entry, no names. Job: check-ins with the location name, no card number | Reader stores every swipe; one sent again is stored once. Job: nothing |
+| Door reader, nightly job (systems) | Reader: no table access; it asks `door_check(card number)` and gets allowed or denied, so it sees no cards, memberships, bookings or names. Job: check-ins with the location name, no card number | Reader stores every swipe; one sent again is stored once. Job: nothing |
 
 Limits we accept (A): all readers share one role; a login that is both member and staff gets both sets of rights; the database owner adds trainers.
 
