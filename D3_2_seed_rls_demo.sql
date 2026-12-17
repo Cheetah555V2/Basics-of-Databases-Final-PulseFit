@@ -1,5 +1,6 @@
 -- =====================================================================
--- D3_2_seed_rls_demo.sql: demo logins for the row level security (D2_3_rls.sql).
+-- D3_2_seed_rls_demo.sql: demo logins for members and trainers, for the row level security (D2_3_rls.sql).
+-- Staff logins come with D3_1_seed.sql (the uuids ending c1 to c4 are the ones tests/rls uses).
 -- Run after D3_1_seed.sql. Safe to run twice.
 --
 -- The uuids below are made up so that tests/rls works on any database.
@@ -23,12 +24,5 @@ UPDATE pulsefit.member m
  WHERE m.member_id = pick.member_id;
 UPDATE pulsefit.trainer SET auth_user_id = 'a0000000-0000-0000-0000-0000000000b1' WHERE trainer_id = 1;
 UPDATE pulsefit.trainer SET auth_user_id = 'a0000000-0000-0000-0000-0000000000b2' WHERE trainer_id = 2;
-
-INSERT INTO pulsefit.staff (auth_user_id, full_name, role, location_id) VALUES
-  ('a0000000-0000-0000-0000-0000000000c1', 'Demo front desk, location 1',    'front_desk',       1),
-  ('a0000000-0000-0000-0000-0000000000c2', 'Demo location manager, location 1', 'location_manager', 1),
-  ('a0000000-0000-0000-0000-0000000000c3', 'Demo location manager, location 2', 'location_manager', 2),
-  ('a0000000-0000-0000-0000-0000000000c4', 'Demo head office',               'head_office',      NULL)
-ON CONFLICT (auth_user_id) DO NOTHING;
 
 COMMIT;
