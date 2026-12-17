@@ -6,7 +6,8 @@
 -- the pulsefit tables first and then refills them, all in one transaction.
 --
 -- What it creates (default settings, about the same every run):
---   8 locations, 5 plans, 16 trainers, 8 class types, 2,000 members,
+--   8 locations, 5 plans, 16 trainers, 17 staff (a front desk and a location
+--   manager at each location, one head office), 8 class types, 2,000 members,
 --   about 2,300 cards (some members also have an old blocked card),
 --   about 5,000 memberships,
 --   2,176 class sessions (68 days, 4 slots a day at each location),
@@ -93,6 +94,28 @@ SELECT n,
        '+9715' || lpad((90000000 + n)::text, 8, '0'),
        'trainer' || n || '@pulsefit.example'
 FROM generate_series(1, 16) n;
+
+-- Staff: at each gym a front desk and a location manager, plus one head office (17 in all).
+-- auth_user_id is a made-up login id. On Supabase, create the users in Authentication and
+-- replace each uuid with that user's id (the c1 to c4 ones are the logins used by tests/rls).
+INSERT INTO pulsefit.staff (auth_user_id, full_name, role, location_id) VALUES
+  ('a0000000-0000-0000-0000-0000000000c1', 'Layla Haddad',     'front_desk',       1),
+  ('a0000000-0000-0000-0000-0000000000c2', 'Omar Al Suwaidi',  'location_manager', 1),
+  ('a0000000-0000-0000-0000-0000000000c3', 'Nadia Khan',       'location_manager', 2),
+  ('a0000000-0000-0000-0000-0000000000c4', 'Fatima Rossi',     'head_office',      NULL),
+  ('a0000000-0000-0000-0000-00000000e001', 'Karim Nair',       'front_desk',       2),
+  ('a0000000-0000-0000-0000-00000000e002', 'Sara Petrova',     'front_desk',       3),
+  ('a0000000-0000-0000-0000-00000000e003', 'Yusuf Moreau',     'location_manager', 3),
+  ('a0000000-0000-0000-0000-00000000e004', 'Dina Tan',         'front_desk',       4),
+  ('a0000000-0000-0000-0000-00000000e005', 'Marco Haddad',     'location_manager', 4),
+  ('a0000000-0000-0000-0000-00000000e006', 'Aisha Nair',       'front_desk',       5),
+  ('a0000000-0000-0000-0000-00000000e007', 'Rashid Rossi',     'location_manager', 5),
+  ('a0000000-0000-0000-0000-00000000e008', 'Jade Khan',        'front_desk',       6),
+  ('a0000000-0000-0000-0000-00000000e009', 'Hamdan Petrova',   'location_manager', 6),
+  ('a0000000-0000-0000-0000-00000000e010', 'Leila Moreau',     'front_desk',       7),
+  ('a0000000-0000-0000-0000-00000000e011', 'Sanjay Tan',       'location_manager', 7),
+  ('a0000000-0000-0000-0000-00000000e012', 'Olga Al Suwaidi',  'front_desk',       8),
+  ('a0000000-0000-0000-0000-00000000e013', 'Tariq Haddad',     'location_manager', 8);
 
 -- ---------------------------------------------------------------------
 -- 2. Members and cards
@@ -357,7 +380,8 @@ SELECT setval(pg_get_serial_sequence('pulsefit.card',            'card_id'),    
 SELECT setval(pg_get_serial_sequence('pulsefit.membership_plan', 'plan_id'),          max(plan_id))          FROM pulsefit.membership_plan;
 SELECT setval(pg_get_serial_sequence('pulsefit.membership',      'membership_id'),    max(membership_id))    FROM pulsefit.membership;
 SELECT setval(pg_get_serial_sequence('pulsefit.trainer',         'trainer_id'),       max(trainer_id))       FROM pulsefit.trainer;
-SELECT setval(pg_get_serial_sequence('pulsefit.class_type',      'class_type_id'),    max(class_type_id))    FROM pulsefit.class_type;
+SELECT setval(pg_get_serial_sequence('pulsefit.staff',           'staff_id'),         max(staff_id))         FROM pulsefit.staff;
+SELECT setval(pg_get_serial_sequence('pulsefit.class_type',     'class_type_id'),    max(class_type_id))    FROM pulsefit.class_type;
 SELECT setval(pg_get_serial_sequence('pulsefit.class_session',   'class_session_id'), max(class_session_id)) FROM pulsefit.class_session;
 SELECT setval(pg_get_serial_sequence('pulsefit.booking',         'booking_id'),       max(booking_id))       FROM pulsefit.booking;
 SELECT setval(pg_get_serial_sequence('pulsefit.check_in',        'check_in_id'),      max(check_in_id))      FROM pulsefit.check_in;
@@ -422,6 +446,7 @@ UNION ALL SELECT 'card',            count(*) FROM pulsefit.card
 UNION ALL SELECT 'membership_plan', count(*) FROM pulsefit.membership_plan
 UNION ALL SELECT 'membership',      count(*) FROM pulsefit.membership
 UNION ALL SELECT 'trainer',         count(*) FROM pulsefit.trainer
+UNION ALL SELECT 'staff',           count(*) FROM pulsefit.staff
 UNION ALL SELECT 'class_type',      count(*) FROM pulsefit.class_type
 UNION ALL SELECT 'class_session',   count(*) FROM pulsefit.class_session
 UNION ALL SELECT 'booking',         count(*) FROM pulsefit.booking
