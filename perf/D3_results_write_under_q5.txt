@@ -1,0 +1,12 @@
+index=none  10 swipes/s  WITHOUT Q5: n=558 p50=10.6 p95=28.2 p99=159.0 max=437.4 ms
+index=none  10 swipes/s  WITH Q5 running: n=596 p50=9.3 p95=18.5 p99=26.1 max=34.0 ms
+   Q5 finished 54 times, 1296.365 ms average
+index=none  50 swipes/s  WITHOUT Q5: n=3002 p50=8.5 p95=16.7 p99=19.2 max=24.2 ms
+index=none  50 swipes/s  WITH Q5 running: n=2940 p50=8.5 p95=16.4 p99=18.0 max=56.7 ms
+   Q5 finished 53 times, 1337.513 ms average
+index=proposed  10 swipes/s  WITHOUT Q5: n=576 p50=12.8 p95=33.3 p99=105.9 max=457.3 ms
+index=proposed  10 swipes/s  WITH Q5 running: n=622 p50=10.5 p95=20.2 p99=30.5 max=36.1 ms
+   Q5 finished 177 times, 395.199 ms average
+index=proposed  50 swipes/s  WITHOUT Q5: n=3002 p50=10.2 p95=18.2 p99=20.7 max=30.4 ms
+index=proposed  50 swipes/s  WITH Q5 running: n=2878 p50=8.7 p95=16.6 p99=19.6 max=35.5 ms
+   Q5 finished 174 times, 401.345 ms average
