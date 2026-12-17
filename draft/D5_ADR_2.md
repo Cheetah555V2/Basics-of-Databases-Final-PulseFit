@@ -63,7 +63,7 @@ After row level security was added (D1 section 5.4), a member has no right to ch
 | Same booking sent 10 times at once, 5 runs | 1 booking, 9 refused as already booked |
 | 150 attempts at 50 per second, 2 runs | 30 bookings, 95th percentile 2 ms |
 | `D4_cancel_rebook.py` with `PF_VARIANT=F` | Pack back to 3 after cancel and 2 after rebook; 1 free place and 6 attempts gave 1 booking; 20 rounds of a cancel racing 10 bookings on a full class gave 0 bad rounds and 0 counter mismatches |
-| `tests/rls/D2_4_rls_test.sql` | 44 checks pass, including: a full class, an empty pack, a second booking, another member's pack and another member's booking are all refused with their own error code (PF001 to PF006) and change nothing |
+| `tests/rls/D2_4_rls_test.sql` | 46 checks pass (D2_rls_test_results_16dec.txt), including: a full class, an empty pack, a second booking, another member's pack and another member's booking are all refused with their own error code (PF001 to PF006) and change nothing |
 
 The function adds no visible cost in this test (same range as option 1 before). Each refusal raises an error, which rolls back the whole call, so a refused booking cannot leave the counter or the pack changed.
 
