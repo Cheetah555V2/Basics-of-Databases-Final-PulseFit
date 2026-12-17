@@ -4,6 +4,8 @@
 -- Run after D2_1_schema.sql and D3_1_seed.sql. Each query is a separate statement:
 -- in DBeaver put the cursor in it and press Ctrl+Enter.
 -- Times are shown in Asia/Dubai. Definitions follow D1 section 4.
+-- Results of every query and check (saved run): D3_3_queries_results.txt
+-- EXPLAIN ANALYZE before and after indexes (Q5 and Q2): perf/D3_RESULTS.md
 --
 -- Each query starts with a small "p" block that holds its settings
 -- (as_of = the moment we ask from, a member id, a window of days).

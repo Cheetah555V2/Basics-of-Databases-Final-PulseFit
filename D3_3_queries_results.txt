@@ -1,0 +1,250 @@
+D3 results: the 8 questions of D1 and their checks
+Run on an empty PostgreSQL 17 with D2_1_schema.sql and D3_1_seed.sql, at 2026-12-17 12:54 (Asia/Dubai).
+The seed dates are relative to the day it is run (seed uses setseed(0.42)), so numbers
+change on another day; run D3_3_queries.sql to get the current ones.
+Long lists are cut to the first 15 rows; the row count is the real total.
+EXPLAIN ANALYZE before and after indexes: perf/D3_RESULTS.md (Q5 and Q2, 11 million check-ins).
+
+======================================================================
+Q1. Which of today's classes have free places?
+----------------------------------------------------------------------
+ class_session_id |   location   | class_type |    trainer    |    starts_local     | capacity | booked_count | free_places 
+------------------+--------------+------------+---------------+---------------------+----------+--------------+-------------
+             1941 | Al Barsha    | Stretch    | Rashid Haddad | 2026-12-17 18:00:00 |       15 |           10 |           5
+             1940 | Business Bay | Boxing     | Jade Tan      | 2026-12-17 18:00:00 |       30 |            6 |          24
+             1942 | Deira        | HIIT       | Dina Haddad   | 2026-12-17 18:00:00 |       20 |            8 |          12
+             1938 | Downtown     | HIIT       | Olga Moreau   | 2026-12-17 18:00:00 |       15 |           10 |           5
+             1943 | Dubai Hills  | Zumba      | Marco Nair    | 2026-12-17 18:00:00 |       12 |            2 |          10
+             1937 | Dubai Marina | Pilates    | Sanjay Moreau | 2026-12-17 18:00:00 |       25 |           19 |           6
+             1939 | JLT          | HIIT       | Karim Tan     | 2026-12-17 18:00:00 |       30 |           12 |          18
+             1944 | Jumeirah     | Yoga       | Leila Nair    | 2026-12-17 18:00:00 |       25 |            5 |          20
+             1949 | Al Barsha    | Pilates    | Leila Nair    | 2026-12-17 19:30:00 |       20 |           16 |           4
+             1948 | Business Bay | HIIT       | Marco Nair    | 2026-12-17 19:30:00 |       30 |           21 |           9
+             1950 | Deira        | Zumba      | Sanjay Rossi  | 2026-12-17 19:30:00 |       30 |           22 |           8
+             1946 | Downtown     | Pilates    | Rashid Haddad | 2026-12-17 19:30:00 |       25 |           10 |          15
+             1951 | Dubai Hills  | Spin       | Olga Rossi    | 2026-12-17 19:30:00 |       15 |           10 |           5
+             1945 | Dubai Marina | Pilates    | Jade Tan      | 2026-12-17 19:30:00 |       12 |            4 |           8
+             1947 | JLT          | Spin       | Dina Haddad   | 2026-12-17 19:30:00 |       30 |            9 |          21
+  ...
+(16 rows)
+
+======================================================================
+Q2. What did one member do in the last 30 days?
+----------------------------------------------------------------------
+   kind    |      at_local       |   location   |    detail     
+-----------+---------------------+--------------+---------------
+ gym visit | 2026-12-14 18:25:00 | Deira        | door check-in
+ class     | 2026-12-09 18:00:00 | Dubai Marina | Pilates
+ gym visit | 2026-12-09 09:13:00 | Deira        | door check-in
+ class     | 2026-12-05 07:00:00 | Dubai Hills  | Yoga
+ gym visit | 2026-12-04 18:16:00 | Dubai Marina | door check-in
+ class     | 2026-12-04 07:00:00 | Business Bay | Boxing
+ gym visit | 2026-12-01 21:14:00 | Deira        | door check-in
+ gym visit | 2026-11-27 19:20:00 | Downtown     | door check-in
+ class     | 2026-11-25 07:00:00 | Al Barsha    | Zumba
+ class     | 2026-11-23 19:30:00 | Dubai Marina | Boxing
+ gym visit | 2026-11-23 08:14:00 | Deira        | door check-in
+ class     | 2026-11-22 18:00:00 | Business Bay | Boxing
+ gym visit | 2026-11-19 10:30:00 | Business Bay | door check-in
+ class     | 2026-11-19 07:00:00 | Al Barsha    | Stretch
+(14 rows)
+
+======================================================================
+Q3. Class fill rate per trainer
+----------------------------------------------------------------------
+ trainer_id |      trainer      | classes | places | booked | fill_rate_pct 
+------------+-------------------+---------+--------+--------+---------------
+         12 | Sanjay Moreau     |     120 |   2384 |   1454 |          61.0
+          4 | Sanjay Rossi      |     121 |   2536 |   1545 |          60.9
+         16 | Rashid Haddad     |     119 |   2591 |   1575 |          60.8
+          8 | Rashid Al Suwaidi |     122 |   2503 |   1511 |          60.4
+          9 | Dina Al Suwaidi   |     121 |   2538 |   1319 |          52.0
+          3 | Leila Nair        |     121 |   2478 |   1269 |          51.2
+          2 | Marco Nair        |     120 |   2449 |   1248 |          51.0
+         11 | Leila Khan        |     120 |   2465 |   1247 |          50.6
+          7 | Jade Petrova      |     122 |   2272 |   1127 |          49.6
+          1 | Dina Haddad       |     120 |   2388 |   1179 |          49.4
+         13 | Olga Moreau       |     121 |   2533 |   1236 |          48.8
+          6 | Karim Petrova     |     121 |   2395 |   1158 |          48.4
+         14 | Karim Tan         |     120 |   2440 |   1123 |          46.0
+         10 | Marco Khan        |     121 |   2344 |    993 |          42.4
+          5 | Olga Rossi        |     120 |   2380 |    988 |          41.5
+  ...
+(16 rows)
+
+======================================================================
+Q4. Members whose membership expires in the next 7 days
+----------------------------------------------------------------------
+ member_id |      full_name       |     phone     |       plan       |  ends_on   | days_left 
+-----------+----------------------+---------------+------------------+------------+-----------
+        38 | Mariam Said          | +971500000038 | Yearly           | 2026-12-17 |         0
+       240 | Aisha Kumar          | +971500000240 | Monthly Standard | 2026-12-17 |         0
+       768 | Elena Patel          | +971500000768 | Class Pack 20    | 2026-12-17 |         0
+       810 | Sara Fernandes       | +971500000810 | Class Pack 10    | 2026-12-17 |         0
+       906 | Fatima Nasser        | +971500000906 | Monthly Standard | 2026-12-17 |         0
+       951 | Mohammed Costa       | +971500000951 | Monthly Standard | 2026-12-17 |         0
+       989 | Khalid Costa         | +971500000989 | Monthly Premium  | 2026-12-17 |         0
+      1071 | Mohammed Abdullah    | +971500001071 | Class Pack 20    | 2026-12-17 |         0
+      1532 | Layla Costa          | +971500001532 | Class Pack 20    | 2026-12-17 |         0
+      1591 | Mohammed Al Mansoori | +971500001591 | Yearly           | 2026-12-17 |         0
+      1967 | Zayed Lee            | +971500001967 | Monthly Premium  | 2026-12-17 |         0
+      1996 | Priya Lee            | +971500001996 | Yearly           | 2026-12-17 |         0
+       105 | James Al Mansoori    | +971500000105 | Monthly Premium  | 2026-12-18 |         1
+       114 | Hana Said            | +971500000114 | Class Pack 10    | 2026-12-18 |         1
+       242 | Anna Abdullah        | +971500000242 | Monthly Standard | 2026-12-18 |         1
+  ...
+(125 rows)
+
+======================================================================
+Q5. Peak check-in hours per location
+----------------------------------------------------------------------
+   location   | rank | hour_of_day | check_ins | avg_per_day 
+--------------+------+-------------+-----------+-------------
+ Al Barsha    |    1 |          18 |       156 |         5.6
+ Al Barsha    |    2 |           7 |       155 |         5.5
+ Al Barsha    |    3 |          19 |       149 |         5.3
+ Business Bay |    1 |          19 |       163 |         5.8
+ Business Bay |    2 |           7 |       162 |         5.8
+ Business Bay |    3 |          18 |       149 |         5.3
+ Deira        |    1 |          18 |       177 |         6.3
+ Deira        |    2 |          19 |       157 |         5.6
+ Deira        |    3 |           7 |       146 |         5.2
+ Downtown     |    1 |          18 |       158 |         5.6
+ Downtown     |    2 |           7 |       149 |         5.3
+ Downtown     |    3 |          19 |       135 |         4.8
+ Dubai Hills  |    1 |          18 |       165 |         5.9
+ Dubai Hills  |    2 |          19 |       156 |         5.6
+ Dubai Hills  |    3 |           7 |       146 |         5.2
+  ...
+(24 rows)
+
+======================================================================
+Q6. Churn per month
+----------------------------------------------------------------------
+   month    | members_ended | members_churned | churn_pct | month_provisional 
+------------+---------------+-----------------+-----------+-------------------
+ 2025-11-01 |            30 |               4 |      13.3 | f
+ 2025-12-01 |            93 |              21 |      22.6 | f
+ 2026-01-01 |           138 |              31 |      22.5 | f
+ 2026-02-01 |           191 |              40 |      20.9 | f
+ 2026-03-01 |           237 |              38 |      16.0 | f
+ 2026-04-01 |           289 |              55 |      19.0 | f
+ 2026-05-01 |           325 |              65 |      20.0 | f
+ 2026-06-01 |           325 |              77 |      23.7 | f
+ 2026-07-01 |           357 |              72 |      20.2 | f
+ 2026-08-01 |           394 |              82 |      20.8 | f
+ 2026-09-01 |           341 |              75 |      22.0 | f
+ 2026-10-01 |           373 |              89 |      23.9 | f
+ 2026-11-01 |           528 |             203 |      38.4 | t
+ 2026-12-01 |           286 |             146 |      51.0 | t
+(14 rows)
+
+======================================================================
+Q7. Most popular class type per location
+----------------------------------------------------------------------
+   location   | class_type | bookings 
+--------------+------------+----------
+ Al Barsha    | Stretch    |     1211
+ Business Bay | Boxing     |     1139
+ Deira        | HIIT       |     1096
+ Downtown     | Strength   |     1187
+ Dubai Hills  | Zumba      |     1175
+ Dubai Marina | Pilates    |      988
+ JLT          | Spin       |     1295
+ Jumeirah     | Yoga       |     1275
+(8 rows)
+
+======================================================================
+Q8. No-shows per member
+----------------------------------------------------------------------
+ member_id |    full_name    | no_shows | attended | no_show_pct 
+-----------+-----------------+----------+----------+-------------
+        66 | Fatima Ali      |       13 |       11 |        54.2
+       220 | Aisha Nasser    |       13 |       15 |        46.4
+      1870 | Sara Ivanova    |       13 |        8 |        61.9
+       374 | Hana Kumar      |       12 |       12 |        50.0
+      1276 | Priya Said      |       12 |       15 |        44.4
+        77 | Tariq Fernandes |       11 |       14 |        44.0
+       484 | Noor Costa      |       11 |       12 |        47.8
+       759 | Rahul Patel     |       11 |       13 |        45.8
+      1188 | Elena Rahman    |       11 |       14 |        44.0
+      1221 | Yusuf Kumar     |       11 |       18 |        37.9
+      1441 | Yusuf Ivanova   |       11 |       12 |        47.8
+       517 | Tariq Kumar     |       10 |       10 |        50.0
+      1771 | Mohammed Ali    |       10 |       12 |        45.5
+      1815 | Hassan Lee      |       10 |       13 |        43.5
+       396 | Priya Lee       |        9 |       11 |        45.0
+  ...
+(20 rows)
+
+======================================================================
+Check Q1: counters against a recount from booking (all classes).
+----------------------------------------------------------------------
+                    check_name                    | problems 
+--------------------------------------------------+----------
+ Q1/Q3: booked_count against recount from booking |        0
+(1 row)
+
+======================================================================
+Check Q1: the free-places list against a different way to find the same classes.
+----------------------------------------------------------------------
+            check_name            | problems 
+----------------------------------+----------
+ Q1: free classes today, two ways |        0
+(1 row)
+
+======================================================================
+Check Q2: number of classes in the list against a plain count.
+----------------------------------------------------------------------
+                    check_name                     | problems 
+---------------------------------------------------+----------
+ Q2: attended classes in last 30 days (member 861) |        0
+(1 row)
+
+======================================================================
+Check Q3: fill rate per trainer from raw bookings instead of booked_count.
+----------------------------------------------------------------------
+           check_name            | problems 
+---------------------------------+----------
+ Q3: fill rate from raw bookings |        0
+(1 row)
+
+======================================================================
+Check Q4: expiring memberships with a LEFT JOIN instead of NOT EXISTS.
+----------------------------------------------------------------------
+            check_name            | problems 
+----------------------------------+----------
+ Q4: expiring in 7 days, two ways |        0
+(1 row)
+
+======================================================================
+Check Q5: the busiest hour from the Q5 list against mode() (the most common hour).
+----------------------------------------------------------------------
+               check_name                | problems 
+-----------------------------------------+----------
+ Q5: busiest hour per location, two ways |        0
+(1 row)
+
+======================================================================
+Check Q6: churn events counted a second way (anti-join on the next membership).
+----------------------------------------------------------------------
+         check_name         | problems 
+----------------------------+----------
+ Q6: churn events, two ways |        0
+(1 row)
+
+======================================================================
+Check Q7: DISTINCT ON instead of rank(); the top count must match for every location.
+----------------------------------------------------------------------
+                   check_name                    | problems 
+-------------------------------------------------+----------
+ Q7: top class type count per location, two ways |        0
+(1 row)
+
+======================================================================
+Check Q8: all no-shows in the Q8 logic add up to all no-show bookings.
+----------------------------------------------------------------------
+                      check_name                       | problems 
+-------------------------------------------------------+----------
+ Q8: sum of no-shows per member = all no_show bookings |        0
+(1 row)
