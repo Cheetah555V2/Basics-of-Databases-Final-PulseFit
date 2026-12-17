@@ -89,8 +89,8 @@ PulseFit is a gym chain in Dubai with 8 locations. Members hold memberships (mon
 | Expiry and churn reports | At most 1 day old |
 | Weekly check-in analytics | Refreshed every night, so at most 24 hours old |
 | Availability | 99.9% while gyms are open. If the database is unreachable, staff admit members by hand and readers send stored swipes later |
-| History | Raw check-ins kept for 2 years in PostgreSQL; the DuckDB copy of check-ins (no personal data) and memberships kept longer |
-| Privacy | Contact details only for front desk and managers; trainers see roster names; analytics files hold no names or card numbers. Enforced in the database, see 5.4 |
+| History | Raw check-ins kept for 2 years in PostgreSQL; the DuckDB copy of check-ins (no names, contact details or card numbers; a person key instead) and memberships kept longer |
+| Privacy | Contact details only for front desk and managers; trainers see roster names; analytics files hold no names, phone, email or card numbers. They hold person_key, a keyed hash (HMAC) of the member id that cannot be turned back into the member without a secret kept outside the file. The DuckDB file is opened by head office only (a file permission, not enforced by the database). The rest is enforced in the database, see 5.4 |
 
 ### 5.4 Who may see and change what (A)
 
@@ -102,9 +102,9 @@ Enforced in the database (row level security), so a bug in the app cannot show m
 | Trainer | Roster of own classes (member names only, no phone or email); own trainer row | Marks attendance in own classes |
 | Front desk, location manager | All members and cards, with contact details; bookings and check-ins of own gym | Front desk: registers members, sells memberships, issues and blocks cards. Manager: schedules classes and sets capacity at own gym |
 | Head office | Memberships, bookings and check-ins of all gyms; no contact details | Plans and prices, locations, class types, staff |
-| Door reader, nightly job (systems) | Reader: cards, memberships and bookings to decide entry, no names. Job: check-ins with the location name, no card number | Reader stores every swipe; one sent again is stored once. Job: nothing |
+| Door reader, nightly job (systems) | Reader: cards, memberships and bookings to decide entry, no names. Job: a view of check-ins with the location and person_key; no right on check_in, card or member | Reader stores every swipe; one sent again is stored once. Job: nothing |
 
-Limits we accept (A): all readers share one role; a login that is both member and staff gets both sets of rights; the database owner adds trainers.
+Limits we accept (A): the DuckDB file is protected by where it is stored, not by the database; whoever holds both the file and the secret key (the job, a database admin) could link a person_key to a member by trying member ids, and changing the key breaks the link to older history; counting by membership plan needs plan_id in the view, which is not built; the cards themselves are not in the copy, so questions about blocked cards are answered in PostgreSQL, and the card table keeps no block date or reason; front desk and managers see all members of every gym, not only their own; all readers share one role; a login that is both member and staff gets both sets of rights; the database owner adds trainers.
 
 ## 6. What must never happen
 

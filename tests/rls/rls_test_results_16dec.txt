@@ -38,8 +38,11 @@ PASS door reader cannot read names, phones or emails
 PASS door reader stores a swipe through record_swipe(), and a resent swipe is stored once
 PASS door reader can only add swipes, through the function: no table access to check_in, no card changes
 --- 9. nightly analytics job (a system)
-PASS job reads all check-ins with the location name
-PASS job reads no card number and no name, and writes nothing (matches D1: analytics hold no names or card numbers)
+PASS without the person key the view fails and returns no rows
+PASS job reads all check-ins with the location name and a person key
+PASS one key per person: a replaced card keeps the key, so the person is counted once
+PASS a different secret gives a different key (the key is not a plain hash of the id)
+PASS job cannot read check_in, card or member directly, and writes nothing (matches D1 5.3: it sees a person key, no card_id, no names)
 --- 10. book_class and cancel_booking (demo members a1, a2, a3)
 PASS member 1 books (monthly): booked_count 1
 PASS the same member booking the same class again is refused (PF003) and the counter stays 1

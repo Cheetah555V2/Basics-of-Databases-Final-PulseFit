@@ -255,22 +255,47 @@ ROLLBACK;
 
 \echo '--- 9. nightly analytics job (a system)'
 BEGIN;
+-- fixture as the owner: the old card of member 1 is blocked, a new card is issued, and it gets one swipe
+DO $$
+DECLARE m int := current_setting('pftest.m1')::int; old_ci bigint; new_ci bigint; new_card int;
+BEGIN
+  SELECT check_in_id INTO old_ci FROM pulsefit.check_in WHERE card_id IN (SELECT card_id FROM pulsefit.card WHERE member_id = m) ORDER BY check_in_id LIMIT 1;
+  UPDATE pulsefit.card SET status = 'blocked' WHERE member_id = m AND status = 'active';
+  INSERT INTO pulsefit.card(member_id, card_number, status) VALUES (m, 'TEST-REPLACED-CARD', 'active') RETURNING card_id INTO new_card;
+  INSERT INTO pulsefit.check_in(card_id, location_id, swiped_at, result, reader_event_id) VALUES (new_card, 1, now(), 'allowed', gen_random_uuid()) RETURNING check_in_id INTO new_ci;
+  PERFORM set_config('pftest.old_ci', old_ci::text, true);
+  PERFORM set_config('pftest.new_ci', new_ci::text, true);
+  PERFORM set_config('pftest.n_people', (SELECT count(DISTINCT k.member_id) FROM pulsefit.check_in c JOIN pulsefit.card k USING (card_id))::text, true);
+END $$;
 SET LOCAL ROLE analytics_job;
 DO $$
 DECLARE e json := current_setting('pftest.e')::json; n int;
 BEGIN
-  SELECT count(*) INTO n FROM pulsefit.check_in; ASSERT n = (e->>'n_checkin')::int, 'job check-ins: ' || n;
-  SELECT count(*) INTO n FROM (SELECT c.location_id, l.name, c.swiped_at, c.result, c.reader_event_id FROM pulsefit.check_in c JOIN pulsefit.location l USING (location_id)) x;
-  ASSERT n = (e->>'n_checkin')::int, 'job join: ' || n;
-  RAISE NOTICE 'PASS job reads all check-ins with the location name';
-  BEGIN PERFORM card_id FROM pulsefit.check_in; RAISE EXCEPTION 'job read card_id';
+  BEGIN PERFORM person_key FROM pulsefit.check_in_for_job LIMIT 1; RAISE EXCEPTION 'view worked without the key';
+  EXCEPTION WHEN undefined_object THEN NULL; END;
+  RAISE NOTICE 'PASS without the person key the view fails and returns no rows';
+  PERFORM set_config('pulsefit.person_key', 'test-key', true);
+  SELECT count(*) INTO n FROM pulsefit.check_in_for_job; ASSERT n = (e->>'n_checkin')::int + 1, 'job view rows: ' || n;
+  SELECT count(*) INTO n FROM (SELECT v.location_id, l.name, v.swiped_at, v.result, v.reader_event_id, v.person_key FROM pulsefit.check_in_for_job v JOIN pulsefit.location l USING (location_id)) x;
+  ASSERT n = (e->>'n_checkin')::int + 1, 'job join: ' || n;
+  RAISE NOTICE 'PASS job reads all check-ins with the location name and a person key';
+  SELECT count(DISTINCT person_key) INTO n FROM pulsefit.check_in_for_job; ASSERT n = current_setting('pftest.n_people')::int, 'distinct person keys: ' || n;
+  SELECT count(DISTINCT person_key) INTO n FROM pulsefit.check_in_for_job WHERE check_in_id IN (current_setting('pftest.old_ci')::bigint, current_setting('pftest.new_ci')::bigint);
+  ASSERT n = 1, 'old and new card of one member give ' || n || ' keys';
+  RAISE NOTICE 'PASS one key per person: a replaced card keeps the key, so the person is counted once';
+  PERFORM set_config('pulsefit.person_key', 'another-key', true);
+  ASSERT (SELECT person_key FROM pulsefit.check_in_for_job WHERE check_in_id = current_setting('pftest.new_ci')::bigint) <> encode(hmac(current_setting('pftest.m1'), 'test-key', 'sha256'), 'hex'), 'key does not depend on the secret';
+  RAISE NOTICE 'PASS a different secret gives a different key (the key is not a plain hash of the id)';
+  BEGIN PERFORM 1 FROM pulsefit.check_in; RAISE EXCEPTION 'job read check_in';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-  BEGIN PERFORM count(*) FROM pulsefit.member; RAISE EXCEPTION 'job read member';
+  BEGIN PERFORM 1 FROM pulsefit.card; RAISE EXCEPTION 'job read card';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM 1 FROM pulsefit.member; RAISE EXCEPTION 'job read member';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN INSERT INTO pulsefit.check_in(card_id, location_id, swiped_at, result, reader_event_id) VALUES (1, 1, now(), 'allowed', gen_random_uuid());
         RAISE EXCEPTION 'job wrote check_in';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
-  RAISE NOTICE 'PASS job reads no card number and no name, and writes nothing (matches D1: analytics hold no names or card numbers)';
+  RAISE NOTICE 'PASS job cannot read check_in, card or member directly, and writes nothing (matches D1 5.3: it sees a person key, no card_id, no names)';
 END $$;
 ROLLBACK;
 

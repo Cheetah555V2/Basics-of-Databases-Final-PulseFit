@@ -15,7 +15,7 @@ PulseFit has 8 gyms in Dubai. Numbers from D1, with our assumptions written next
 | Report freshness | Door, pack balance, booking: immediate. Free-places list: 5 seconds. Expiry and churn: 1 day. Weekly check-in analytics: 24 hours | From D1, section 5.3 |
 | Database down for 10 minutes | Staff admit members by hand; readers keep the swipes and send them later; bookings fail with an error and are retried | Readers hold about 1,250 swipes in the busiest hour (2.08 per second x 600 s), about 210 on an average one; about 50 booking attempts at the average rate |
 | RPO (data we can afford to lose in a crash) | 5 minutes for live data; 24 hours for the DuckDB copy | Our choice, not given in D1. 5 minutes loses about 25 bookings at the average rate, or about 625 swipes at the peak rate; readers can resend recent swipes and `reader_event_id` prevents double counting. The DuckDB copy is rebuilt from PostgreSQL |
-| Other limits from D1 | Weekly analytics: a few users, under 10 seconds. History: raw check-ins kept 2 years in PostgreSQL. Privacy: analytics files hold no names or card numbers | |
+| Other limits from D1 | Weekly analytics: a few users, under 10 seconds. History: raw check-ins kept 2 years in PostgreSQL. Privacy: analytics files hold no names, phone, email or card numbers; person_key (HMAC of the member id) is kept; the file is opened by head office only | |
 
 Two facts shape the decision. First, readers store swipes when the database is unreachable and send them later, so a row can reach the database days after its `swiped_at`. A resent swipe must not be counted twice (`reader_event_id`, unique). Second, management wants weekly analytics on check-ins, but the door and the booking transaction must never wait for a report.
 
@@ -31,14 +31,14 @@ Two facts shape the decision. First, readers store swipes when the database is u
    Pros: always fresh, no job.
    Cons: DuckDB reads the tables from PostgreSQL at query time, so every report loads the live server again. This gives no isolation, which is the reason to add a second system.
 4. **DuckDB with a copy** (chosen, see below).
-   Pros: reports never touch the live server after the copy; columnar storage suits scans and group-by; history can be kept longer than the 2 years in PostgreSQL; the copy can leave out personal data by design.
+   Pros: reports never touch the live server after the copy; columnar storage suits scans and group-by; history can be kept longer than the 2 years in PostgreSQL; the copy can leave out names and contact details by design.
    Cons: a second system, a nightly job, data up to 24 hours old.
 
 ## Decision
 
 PostgreSQL stays the single source of truth, in 3NF, with every business rule enforced there. DuckDB holds a read-only analytics copy of check-ins in a wide table `check_in_wide` (one row per swipe, with location name, Dubai date and hour already filled in), kept in a DuckDB file.
 
-Every night a job attaches PostgreSQL in read-only mode, reads the last 7 days of `check_in`, and inserts only the rows whose `reader_event_id` is not yet in `check_in_wide`. The table has no names and no card numbers. The job connects as the database role `analytics_job` (`rls.sql`), which can read only the columns of `check_in` it needs and the location name: it has no right on `card_id`, so even a bug cannot copy a card number into the DuckDB file.
+Every night a job attaches PostgreSQL in read-only mode, reads the last 7 days of the view `check_in_for_job` (the rows of `check_in` with `person_key`), and inserts only the rows whose `reader_event_id` is not yet in `check_in_wide`. The table has no names, phone, email or card numbers, but it keeps `person_key` so that management can count how many different people check in, and how many times a week. `person_key` is an HMAC of `member_id`: a card replaced in the middle of a week keeps the same key, and without the secret the key cannot be turned back into a member. The job connects as the database role `analytics_job` (`rls.sql`), which can read only the view `check_in_for_job` and the location name: it has no right on `check_in`, `card` or `member`, so even a bug cannot copy a name, phone number or card number into the DuckDB file. The secret is set by the job for its session and is not stored in the database or in the DuckDB file; if it is missing, the view fails. The DuckDB file is opened by head office only.
 
 Why these choices:
 - **Compare on `reader_event_id`, not "id greater than the last one".** Ids are handed out at insert but become visible at commit, possibly in another order, so a "greater than the highest id" rule can skip a row for good. Asking "is this row already loaded?" cannot skip a late row, and running the job twice adds nothing.
@@ -54,7 +54,7 @@ We chose option 4 over option 1 mainly for isolation and long history, not becau
 
 Easier:
 - Weekly reports (Q5 and similar) run without touching the live database.
-- History can outlive the 2-year limit in PostgreSQL; the copy holds no personal data.
+- History can outlive the 2-year limit in PostgreSQL; the copy holds no names, contact details or card numbers, only `person_key`.
 
 Harder:
 - One more thing to run: the nightly job must be monitored. After each run, compare the count of rows per day in PostgreSQL and in DuckDB; a difference is an alert. The team member on duty fixes a failed job and re-runs it; re-running is safe because rows are matched on `reader_event_id`.
@@ -62,6 +62,7 @@ Harder:
 - Reports are up to 24 hours old (accepted in D1).
 - A swipe that arrives more than 7 days late is not copied by the normal job. The daily count comparison will show it.
 - DuckDB allows one writer at a time; only the nightly job writes.
+- The copy keeps `person_key`, so it is pseudonymous, not anonymous. The file has no row-level security: only head office may open it, set by where it is stored, and this is not checked by the database. Whoever holds the file and the secret can link a key to a member by trying member ids, and a leaked or changed secret breaks the link with older history. Counting by membership plan needs `plan_id` added to the view; not built. Questions about the cards themselves (how often they are blocked) are not answerable from the copy, and the `card` table keeps no block date or reason. A retention rule for the file (how long history stays) is not decided.
 
 Revisit this decision if:
 - Our measurement (table below) shows that PostgreSQL alone is enough: Q5 on 11 million check-ins finishes in under 10 seconds (the D1 target), and while it runs, check-in writes at 10 per second still stay under 300 ms at the 95th percentile. Then drop DuckDB and use option 1, or option 2 if only the busiest hours matter.
@@ -88,5 +89,5 @@ Every place where we chose something. ADR-1 is the twist (this file); ADR-2 is t
 | 2 | How the critical write is made safe | One conditional UPDATE per booking in one transaction (class, then pack, then booking), with CHECK constraints and a unique index as the last defence | 100 members at once on a 30-place class gave exactly 30 bookings in 5 of 5 runs; without a lock it gave 100 | ADR-2 |
 | 3 | Managed or self-hosted | Managed PostgreSQL (Supabase for the project) | A team of students has nobody to run backups or upgrades; a 5-minute RPO needs point-in-time recovery, which the managed service sells. The Free plan used for the project has no backups, so the project is not at the RPO of the real design | Not a separate ADR; RPO in ADR-1 context |
 | 4 | What we cache | Nothing | All reads together average about 1 per second (peak 50), and PostgreSQL answers the free-places list well inside the 5 seconds D1 allows; a cache would add a second copy that can be wrong | Not a separate ADR |
-| 5 | What we keep and delete | Raw check-ins 2 years in PostgreSQL; the DuckDB copy (no personal data) longer. Monthly partitions: not decided | About 4.4 GB of check-ins a year with indexes, so the table stays small enough for now; revisit partitions if size passes the 5.4 GB estimate by a clear margin (trigger in ADR-1) | ADR-1 |
+| 5 | What we keep and delete | Raw check-ins 2 years in PostgreSQL; the DuckDB copy (no names or contact details) longer. Monthly partitions: not decided | About 4.4 GB of check-ins a year with indexes, so the table stays small enough for now; revisit partitions if size passes the 5.4 GB estimate by a clear margin (trigger in ADR-1) | ADR-1 |
 | 6 | Who may see and change what | Row level security in PostgreSQL (policies by login), a view for the trainer roster, booking through functions, own roles for the door reader and the nightly job | D1 section 5.4: contact details only for front desk and managers; a member must not change a class counter or a pack. The booking function is ADR-2 | `rls.sql`, `tests/rls/rls_test.sql` |
