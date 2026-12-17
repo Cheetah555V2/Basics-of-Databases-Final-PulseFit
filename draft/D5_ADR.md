@@ -38,5 +38,3 @@ We chose option 4 over option 1 for isolation and long history, not because Post
 - **Easier:** weekly reports run without touching the live database; history can outlive 2 years; the copy holds no personal data.
 - **Harder:** the nightly job must be monitored (compare rows per day in both systems; a difference is an alert; re-running is safe). Reports are up to 24 hours old (accepted in D1). A swipe more than 7 days late is not copied; the count comparison shows it. DuckDB has one writer, the job. The 5-minute RPO needs point-in-time recovery on the managed PostgreSQL (the Free plan has none); test a restore before go-live.
 - **Revisit if:** Q5 on 11 million rows runs under 10 s while check-in writes stay under 300 ms at the 95th percentile (then use option 1 or 2); readers can be offline more than 7 days; management wants data fresher than 24 hours; check-in writes stay above 10 per second or the database passes 5.4 GB by a clear margin.
-
-**To measure (D3):** Q5 and the 95th-percentile write time on PostgreSQL with 11 million rows; the same Q5 on DuckDB; the 7-day copy time; running the copy twice and comparing counts.
