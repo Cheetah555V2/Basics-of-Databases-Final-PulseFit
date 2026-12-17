@@ -111,8 +111,6 @@ CREATE INDEX ON "pulsefit"."membership" ("member_id", "ends_on");
 
 CREATE INDEX ON "pulsefit"."membership" ("ends_on");
 
-CREATE UNIQUE INDEX ON "pulsefit"."class_session" ("trainer_id", "starts_at");
-
 CREATE INDEX ON "pulsefit"."class_session" ("location_id", "starts_at");
 
 CREATE INDEX ON "pulsefit"."class_session" ("starts_at");
@@ -184,8 +182,9 @@ ALTER TABLE "pulsefit"."staff" ADD FOREIGN KEY ("location_id") REFERENCES "pulse
 -- A new export from dbdiagram will not contain them, so copy this section.
 -- =====================================================================
 
--- A trainer never has two overlapping classes.
+-- A trainer never has two overlapping classes (this also covers two classes with the same start).
 -- A class ending at 11:00 and one starting at 11:00 do not overlap.
+-- The gist index behind it serves lookups by trainer_id, so no separate (trainer_id, starts_at) index.
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 
 ALTER TABLE "pulsefit"."class_session"
